@@ -1462,7 +1462,7 @@ class StoreVisitsController extends GetxController {
         imageQuality: 70,
         maxWidth: 1600,
         maxHeight: 1600,
-        preferredCameraDevice: CameraDevice.front,
+        preferredCameraDevice: CameraDevice.rear,
       );
       if (photo != null) {
         _insideImagePath = photo.path;
