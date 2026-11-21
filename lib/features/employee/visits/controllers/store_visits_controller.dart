@@ -1929,6 +1929,30 @@ class StoreVisitsController extends GetxController {
     return false;
   }
 
+  /// Turns a store contact into a supervised marketer under the current
+  /// growth specialist -- auto-approved, no admin review.
+  Future<bool> convertContactToMarketer(StoreContactModel contact) async {
+    if (!Get.isRegistered<ApiClient>()) return false;
+    try {
+      final res = await Get.find<ApiClient>().postData('/api/v1/customer/marketer/network/convert-contact', {
+        'name': contact.name,
+        'phone': contact.phone,
+        'role': contact.role,
+        'preferred_language': contact.preferredLanguage,
+      });
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        showCustomSnackBar('convert_to_marketer_success'.tr, isError: false);
+        return true;
+      }
+      final msg = res.body?['message'] ?? 'convert_to_marketer_failed'.tr;
+      showCustomSnackBar(msg.toString(), isError: true);
+    } catch (e) {
+      debugPrint('❌ [StoreVisitsController] convertContactToMarketer error: $e');
+      showCustomSnackBar('convert_to_marketer_failed'.tr, isError: true);
+    }
+    return false;
+  }
+
   Future<void> loadContractTemplateClauses() async {
     try {
       isLoadingContractClauses = true;

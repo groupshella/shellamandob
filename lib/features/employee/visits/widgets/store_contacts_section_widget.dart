@@ -218,6 +218,33 @@ class StoreContactsSectionWidget extends StatelessWidget {
                   ),
                 ],
               ),
+              if (!readOnly && contact.whatsappConsent) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _confirmConvertToMarketer(context, contact);
+                    },
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18, color: _primaryGreen),
+                    label: Text(
+                      'convert_to_marketer'.tr,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _primaryGreen,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: _primaryGreen),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
               if (!readOnly && contact.id != null) ...[
                 const SizedBox(height: 12),
                 SizedBox(
@@ -244,6 +271,27 @@ class StoreContactsSectionWidget extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  void _confirmConvertToMarketer(BuildContext context, StoreContactModel contact) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('convert_to_marketer'.tr),
+        content: Text('convert_to_marketer_confirm'.trParams({'name': contact.name})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('cancel'.tr)),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              controller.convertContactToMarketer(contact);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: _primaryGreen),
+            child: Text('confirm'.tr, style: const TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
     );
   }
 
