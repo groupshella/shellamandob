@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'employee_warning_model.dart';
+import 'training_lesson_model.dart';
 
 enum ShiftStatus {
   notStarted, // لم يبدأ الدوام
@@ -18,12 +19,23 @@ class EmployeeShiftModel {
   final String overtimeHoursText;
   final int approvedLeaveSeconds;
   final String approvedLeaveHoursText;
+  final int dailyTargetVisits;
   final int totalVisits;
   final int completedVisits;
   final int upcomingVisits;
   final int followUpVisits;
   final List<EmployeeWarningModel> warnings;
   final int warningCount;
+  // Monthly acquisition targets (Home screen progress cards)
+  final int storesTarget;
+  final int storesAchieved;
+  final int storesRemaining;
+  final int storesPercent;
+  final int marketersTarget;
+  final int marketersAchieved;
+  final int marketersRemaining;
+  final int marketersPercent;
+  final DailyPerformanceReportModel? performanceReport;
 
   const EmployeeShiftModel({
     this.status = ShiftStatus.notStarted,
@@ -36,12 +48,22 @@ class EmployeeShiftModel {
     this.overtimeHoursText = '',
     this.approvedLeaveSeconds = 0,
     this.approvedLeaveHoursText = '',
+    this.dailyTargetVisits = 8,
     this.totalVisits = 0,
     this.completedVisits = 0,
     this.upcomingVisits = 0,
     this.followUpVisits = 0,
     this.warnings = const [],
     this.warningCount = 0,
+    this.storesTarget = 120,
+    this.storesAchieved = 0,
+    this.storesRemaining = 120,
+    this.storesPercent = 0,
+    this.marketersTarget = 150,
+    this.marketersAchieved = 0,
+    this.marketersRemaining = 150,
+    this.marketersPercent = 0,
+    this.performanceReport,
   });
 
   EmployeeShiftModel copyWith({
@@ -55,12 +77,22 @@ class EmployeeShiftModel {
     String? overtimeHoursText,
     int? approvedLeaveSeconds,
     String? approvedLeaveHoursText,
+    int? dailyTargetVisits,
     int? totalVisits,
     int? completedVisits,
     int? upcomingVisits,
     int? followUpVisits,
     List<EmployeeWarningModel>? warnings,
     int? warningCount,
+    int? storesTarget,
+    int? storesAchieved,
+    int? storesRemaining,
+    int? storesPercent,
+    int? marketersTarget,
+    int? marketersAchieved,
+    int? marketersRemaining,
+    int? marketersPercent,
+    DailyPerformanceReportModel? performanceReport,
   }) {
     return EmployeeShiftModel(
       status: status ?? this.status,
@@ -73,12 +105,22 @@ class EmployeeShiftModel {
       overtimeHoursText: overtimeHoursText ?? this.overtimeHoursText,
       approvedLeaveSeconds: approvedLeaveSeconds ?? this.approvedLeaveSeconds,
       approvedLeaveHoursText: approvedLeaveHoursText ?? this.approvedLeaveHoursText,
+      dailyTargetVisits: dailyTargetVisits ?? this.dailyTargetVisits,
       totalVisits: totalVisits ?? this.totalVisits,
       completedVisits: completedVisits ?? this.completedVisits,
       upcomingVisits: upcomingVisits ?? this.upcomingVisits,
       followUpVisits: followUpVisits ?? this.followUpVisits,
       warnings: warnings ?? this.warnings,
       warningCount: warningCount ?? this.warningCount,
+      storesTarget: storesTarget ?? this.storesTarget,
+      storesAchieved: storesAchieved ?? this.storesAchieved,
+      storesRemaining: storesRemaining ?? this.storesRemaining,
+      storesPercent: storesPercent ?? this.storesPercent,
+      marketersTarget: marketersTarget ?? this.marketersTarget,
+      marketersAchieved: marketersAchieved ?? this.marketersAchieved,
+      marketersRemaining: marketersRemaining ?? this.marketersRemaining,
+      marketersPercent: marketersPercent ?? this.marketersPercent,
+      performanceReport: performanceReport ?? this.performanceReport,
     );
   }
 

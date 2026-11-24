@@ -5,8 +5,7 @@ import 'package:flutter_iconly/flutter_iconly.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import '../models/store_visit_model.dart';
 import '../controllers/store_visits_controller.dart';
-import '../../../../helper/route_helper.dart';
-import '../../controllers/employee_navigation_controller.dart';
+import 'submit_visit_summary_screen.dart';
 
 class FollowUpTaskScreen extends StatefulWidget {
   final StoreVisitModel visit;
@@ -955,7 +954,6 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
       _selectedTime.minute,
     );
 
-    bool success = false;
     if (Get.isRegistered<StoreVisitsController>()) {
       final controller = Get.find<StoreVisitsController>();
       controller.setClosingReason(finalReason);
@@ -964,29 +962,16 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
       if (_notesController.text.trim().isNotEmpty) {
         controller.obstaclesController.text = _notesController.text.trim();
       }
-      success = await controller.submitAndFinishVisit(targetVisit: widget.visit);
-      await controller.loadVisits();
     }
 
-    // submitAndFinishVisit already shows its own error snackbar on failure;
-    // only claim success and navigate away when it actually was one, so a
-    // failed submission doesn't look like it worked.
-    if (!success) return;
-
-    Get.snackbar(
-      'follow_up_scheduled_success'.tr,
-      widget.visit.storeName,
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: const Color(0xFFECFDF5),
-      colorText: _primaryGreen,
-      margin: const EdgeInsets.all(16),
-      duration: const Duration(seconds: 3),
+    final reviewVisit = widget.visit.copyWith(
+      closingReason: finalReason,
+      nextFollowUpDate: combinedDateTime,
+      obstaclesNotes: _notesController.text.trim().isNotEmpty
+          ? _notesController.text.trim()
+          : widget.visit.obstaclesNotes,
     );
 
-    if (Get.isRegistered<EmployeeNavigationController>()) {
-      // Tab 1 is reports, not visits -- see EmployeeMainScreen's IndexedStack.
-      Get.find<EmployeeNavigationController>().changeIndex(2);
-    }
-    Get.offAllNamed(RouteHelper.getEmployeeMainRoute());
+    Get.to(() => SubmitVisitSummaryScreen(visit: reviewVisit));
   }
 }
