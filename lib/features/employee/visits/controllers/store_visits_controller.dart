@@ -88,6 +88,25 @@ class StoreVisitsController extends GetxController {
   final TextEditingController phoneController = TextEditingController();
   final TextEditingController openingsController = TextEditingController(text: '1');
   final TextEditingController crNumberController = TextEditingController();
+  final TextEditingController crRefusedReasonController = TextEditingController();
+
+  /// The merchant refused to share the commercial register (documented with
+  /// a mandatory reason instead of leaving the CR silently empty).
+  bool _crRefused = false;
+  bool get crRefused => _crRefused;
+  void setCrRefused(bool value) {
+    _crRefused = value;
+    if (value) {
+      crNumberController.clear();
+      clearCrVerification();
+    }
+    update();
+  }
+
+  void _loadCrRefusal(StoreVisitModel visit) {
+    _crRefused = visit.crRefused;
+    crRefusedReasonController.text = visit.crRefusedReason ?? '';
+  }
   final TextEditingController nextAppointmentController = TextEditingController();
   final TextEditingController commitmentsController = TextEditingController();
   final TextEditingController obstaclesController = TextEditingController();
@@ -794,6 +813,7 @@ class StoreVisitsController extends GetxController {
       phoneController.text = visit.phone;
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
+      _loadCrRefusal(visit);
       _selectedPipelineStep = visit.pipelineStep;
       _frontImagePath = visit.frontImagePath;
       _insideImagePath = visit.insideImagePath;
@@ -1203,6 +1223,7 @@ class StoreVisitsController extends GetxController {
     phoneController.text = visit.phone;
     openingsController.text = visit.openingsCount.toString();
     crNumberController.text = visit.crNumber;
+    _loadCrRefusal(visit);
     decisionMakerNameController.text = visit.decisionMakerName ?? '';
     decisionMakerPhoneController.text = visit.decisionMakerPhone ?? '';
     _selectedDecisionMakerBestTime = visit.decisionMakerBestTime;
@@ -1669,6 +1690,8 @@ class StoreVisitsController extends GetxController {
             'phone': updated.phone,
             'openings_count': updated.openingsCount.toString(),
             'cr_number': updated.crNumber,
+            'cr_refused': updated.crRefused ? '1' : '0',
+            'cr_refused_reason': updated.crRefused ? (updated.crRefusedReason ?? '') : '',
             'decision_maker_name': updated.decisionMakerName ?? '',
             'decision_maker_phone': updated.decisionMakerPhone ?? '',
             'decision_maker_best_time': updated.decisionMakerBestTime ?? '',

@@ -71,6 +71,8 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
         controller.openingsController.text =
             widget.visit.openingsCount.toString();
         controller.crNumberController.text = widget.visit.crNumber;
+        controller.setCrRefused(widget.visit.crRefused);
+        controller.crRefusedReasonController.text = widget.visit.crRefusedReason ?? '';
         controller.clearCrVerification();
         final initialCr = widget.visit.crNumber.replaceAll(RegExp(r'\D'), '');
         if (initialCr.length == 10) {
@@ -549,6 +551,14 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                               ),
                           ],
                         ),
+                        if (!isContract)
+                          _buildCrRefusedSection(
+                            controller: controller,
+                            darkText: darkText,
+                            subText: subText,
+                            inputFill: inputFill,
+                            isDark: isDark,
+                          ),
                       ],
                     ),
 
@@ -1032,6 +1042,51 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,
+      ),
+    );
+  }
+
+  /// "Merchant refused to share the CR" toggle + mandatory reason.
+  Widget _buildCrRefusedSection({
+    required StoreVisitsController controller,
+    required Color darkText,
+    required Color subText,
+    required Color inputFill,
+    required bool isDark,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CheckboxListTile(
+            value: controller.crRefused,
+            onChanged: _isEditable ? (v) => controller.setCrRefused(v ?? false) : null,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            activeColor: _primaryGreen,
+            title: Text(
+              'cr_refused_by_merchant'.tr,
+              style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w600, color: darkText),
+            ),
+            subtitle: Text(
+              'cr_refused_by_merchant_hint'.tr,
+              style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, color: subText),
+            ),
+          ),
+          if (controller.crRefused)
+            _buildInputField(
+              label: 'cr_refused_reason'.tr,
+              controller: controller.crRefusedReasonController,
+              hintText: 'cr_refused_reason_hint'.tr,
+              readOnly: !_isEditable,
+              onChanged: (_) {},
+              darkText: darkText,
+              inputFill: inputFill,
+              isDark: isDark,
+            ),
+        ],
       ),
     );
   }
@@ -1698,7 +1753,22 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                   // on the same commercial registration). For every other
                   // outcome it's optional -- skip straight past validation
                   // if the marketer didn't type anything.
-                  if (isContract || cleanCr.isNotEmpty) {
+                  final bool crRefused = !isContract && controller.crRefused;
+                  if (crRefused) {
+                    if (controller.crRefusedReasonController.text.trim().length < 3) {
+                      showCustomSnackBar('cr_refused_reason_required'.tr, isError: true);
+                      return;
+                    }
+                  } else if (!isContract &&
+                      cleanCr.isEmpty &&
+                      controller.selectedPipelineStep != StorePipelineStep.notMet) {
+                    // Every documented visit needs either the CR or an explicit,
+                    // reasoned refusal -- never a silently empty field.
+                    showCustomSnackBar('cr_or_refusal_required'.tr, isError: true, showDuration: 4);
+                    return;
+                  }
+
+                  if (!crRefused && (isContract || cleanCr.isNotEmpty)) {
                     if (cleanCr.isEmpty) {
                       showCustomSnackBar(
                           'please_enter_or_scan_cr_to_continue'.tr,
@@ -1783,7 +1853,9 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                     openingsCount:
                         int.tryParse(controller.openingsController.text) ??
                             currentVisit.openingsCount,
-                    crNumber: cleanCr,
+                    crNumber: crRefused ? '' : cleanCr,
+                    crRefused: crRefused,
+                    crRefusedReason: crRefused ? controller.crRefusedReasonController.text.trim() : '',
                     managerName: controller.managerNameController.text,
                     phone: controller.phoneController.text,
                     pipelineStep: controller.selectedPipelineStep,

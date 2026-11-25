@@ -92,6 +92,8 @@ class StoreVisitModel {
   final String? interestStatus; // حالة الاهتمام: طلب مهلة, مهتم, مهتم جدًا, يحتاج متابعة, غير مهتم
   final int openingsCount; // عدد الفتحات
   final String crNumber; // رقم السجل التجاري
+  final bool crRefused; // التاجر رفض تقديم السجل التجاري
+  final String? crRefusedReason; // سبب رفض تقديم السجل
   final String address;
   final double? latitude;
   final double? longitude;
@@ -134,6 +136,8 @@ class StoreVisitModel {
     this.interestStatus,
     this.openingsCount = 1,
     this.crNumber = '',
+    this.crRefused = false,
+    this.crRefusedReason,
     required this.address,
     this.latitude,
     this.longitude,
@@ -179,6 +183,8 @@ class StoreVisitModel {
     String? interestStatus,
     int? openingsCount,
     String? crNumber,
+    bool? crRefused,
+    String? crRefusedReason,
     String? address,
     double? latitude,
     double? longitude,
@@ -219,6 +225,8 @@ class StoreVisitModel {
       interestStatus: interestStatus ?? this.interestStatus,
       openingsCount: openingsCount ?? this.openingsCount,
       crNumber: crNumber ?? this.crNumber,
+      crRefused: crRefused ?? this.crRefused,
+      crRefusedReason: crRefusedReason ?? this.crRefusedReason,
       address: address ?? this.address,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
@@ -305,6 +313,8 @@ class StoreVisitModel {
       interestStatus: json['interest_status']?.toString() ?? 'مهتم جدًا',
       openingsCount: int.tryParse('${json['openings_count']}') ?? 1,
       crNumber: json['cr_number']?.toString() ?? '',
+      crRefused: json['cr_refused'] == true || '${json['cr_refused']}' == '1',
+      crRefusedReason: json['cr_refused_reason']?.toString(),
       address: json['address']?.toString() ?? '',
       latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
       longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,

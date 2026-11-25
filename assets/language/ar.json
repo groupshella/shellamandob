@@ -4263,5 +4263,11 @@
   "cr_number_fake_sequence": "رقم السجل التجاري غير صحيح (أرقام متكررة أو متسلسلة). يرجى إدخال رقم السجل الفعلي للمتجر.",
   "visit_manager_name_required": "اسم المسؤول مطلوب لتوثيق الزيارة.",
   "visit_saudi_mobile_required": "جوال المسؤول مطلوب بصيغة جوال سعودي 05xxxxxxxx.",
-  "visit_contact_or_decision_maker_required": "يجب إدخال اسم وجوال المسؤول أو صاحب القرار (جوال سعودي بصيغة 05xxxxxxxx)."
+  "visit_contact_or_decision_maker_required": "يجب إدخال اسم وجوال المسؤول أو صاحب القرار (جوال سعودي بصيغة 05xxxxxxxx).",
+  "cr_refused_by_merchant": "التاجر رفض تقديم السجل التجاري",
+  "cr_refused_by_merchant_hint": "فعّلها فقط إذا طلبت السجل ورفض التاجر تزويدك به",
+  "cr_refused_reason": "سبب الرفض",
+  "cr_refused_reason_hint": "مثال: المالك غير موجود ولا يريد مشاركة بيانات المنشأة",
+  "cr_refused_reason_required": "يرجى كتابة سبب رفض التاجر تقديم السجل التجاري",
+  "cr_or_refusal_required": "أدخل رقم السجل التجاري، أو حدّد أن التاجر رفض تقديمه مع ذكر السبب"
 }

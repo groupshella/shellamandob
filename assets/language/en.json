@@ -4263,5 +4263,11 @@
   "cr_number_fake_sequence": "Invalid CR number (repeated or sequential digits). Please enter the store's real CR number.",
   "visit_manager_name_required": "Contact person name is required to document the visit.",
   "visit_saudi_mobile_required": "Contact mobile is required in Saudi format 05xxxxxxxx.",
-  "visit_contact_or_decision_maker_required": "Enter the name and mobile of the contact person or the decision maker (Saudi format 05xxxxxxxx)."
+  "visit_contact_or_decision_maker_required": "Enter the name and mobile of the contact person or the decision maker (Saudi format 05xxxxxxxx).",
+  "cr_refused_by_merchant": "Merchant refused to share the CR",
+  "cr_refused_by_merchant_hint": "Tick only if you asked for the CR and the merchant refused",
+  "cr_refused_reason": "Refusal reason",
+  "cr_refused_reason_hint": "e.g. owner absent and won't share business details",
+  "cr_refused_reason_required": "Please write why the merchant refused to share the CR",
+  "cr_or_refusal_required": "Enter the CR number, or mark that the merchant refused and give the reason"
 }
