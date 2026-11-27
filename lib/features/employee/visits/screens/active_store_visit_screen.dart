@@ -353,7 +353,7 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        '${visit.distanceKm} ${_tr('km_unit', 'كم')}',
+                        '${Get.isRegistered<StoreVisitsController>() ? Get.find<StoreVisitsController>().distanceText(visit) : '-'} ${_tr('km_unit', 'كم')}',
                         style: TextStyle(
                           fontFamily: 'Tajawal',
                           fontSize: 12,

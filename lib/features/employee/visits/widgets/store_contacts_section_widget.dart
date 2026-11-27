@@ -72,6 +72,10 @@ class StoreContactsSectionWidget extends StatelessWidget {
         return Icons.point_of_sale_outlined;
       case 'worker':
         return Icons.badge_outlined;
+      case 'marketer':
+        return Icons.campaign_outlined;
+      case 'driver':
+        return Icons.delivery_dining_outlined;
       default:
         return Icons.person_outline;
     }
@@ -286,6 +290,8 @@ class StoreContactsSectionWidget extends StatelessWidget {
       {'key': 'manager', 'label': 'role_branch_manager'.tr},
       {'key': 'cashier', 'label': 'role_cashier'.tr},
       {'key': 'worker', 'label': 'role_worker'.tr},
+      {'key': 'marketer', 'label': 'role_marketer'.tr},
+      {'key': 'driver', 'label': 'role_driver'.tr},
     ];
 
     // Figma Languages: 🇸🇦 العربية, 🇬🇧 English, 🇵🇰 اردو (Urdu), 🇧🇩 বাংলা (Bengali), 🇵🇭 Tagalog
@@ -638,7 +644,9 @@ class StoreContactsSectionWidget extends StatelessWidget {
                             return;
                           }
                           Navigator.pop(ctx);
-                          final sId = visit.storeId ?? int.tryParse(visit.id) ?? 0;
+                          // Field visits have no store yet: send 0 and attach the
+                          // contact to the visit (the visit id is NOT a store id).
+                          final sId = (visit.storeId != null && visit.storeId! > 0) ? visit.storeId! : 0;
                           final vId = int.tryParse(visit.id);
                           await controller.addStoreContact(
                             storeId: sId,

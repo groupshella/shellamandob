@@ -143,7 +143,7 @@ class UpcomingVisitCardWidget extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                '${upcomingVisit.distanceKm.toStringAsFixed(1)} ${'km'.tr}',
+                                '${Get.isRegistered<StoreVisitsController>() ? Get.find<StoreVisitsController>().distanceText(upcomingVisit) : '-'} ${'km'.tr}',
                                 style: TextStyle(
                                   fontFamily: 'Tajawal',
                                   fontSize: 12,

@@ -4269,5 +4269,9 @@
   "cr_refused_reason": "Refusal reason",
   "cr_refused_reason_hint": "e.g. owner absent and won't share business details",
   "cr_refused_reason_required": "Please write why the merchant refused to share the CR",
-  "cr_or_refusal_required": "Enter the CR number, or mark that the merchant refused and give the reason"
+  "cr_or_refusal_required": "Enter the CR number, or mark that the merchant refused and give the reason",
+  "role_marketer": "Marketer",
+  "role_driver": "Driver",
+  "next_follow_up_label": "Next follow-up",
+  "contact_save_failed": "Contact was not saved. Check your connection and try again."
 }

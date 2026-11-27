@@ -42,6 +42,30 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
   final TextEditingController _notesController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // Start from the reason the marketer already chose on the visit summary
+    // (obstacle / closing reason) instead of always defaulting to "needs time".
+    final previous = (widget.visit.closingReason?.trim().isNotEmpty == true
+            ? widget.visit.closingReason
+            : widget.visit.obstaclesNotes)
+        ?.trim();
+    if (previous != null && previous.isNotEmpty) {
+      for (final key in _reasonsKeys) {
+        if (key != 'reason_other' && key.tr == previous) {
+          _selectedReasonKey = key;
+          break;
+        }
+      }
+    }
+    final existing = widget.visit.nextFollowUpDate;
+    if (existing != null && existing.isAfter(DateTime.now())) {
+      _selectedDate = existing;
+      _selectedTime = TimeOfDay(hour: existing.hour, minute: existing.minute);
+    }
+  }
+
+  @override
   void dispose() {
     _customReasonController.dispose();
     _notesController.dispose();
@@ -959,17 +983,19 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
       controller.setClosingReason(finalReason);
       controller.setFollowUpDate(combinedDateTime);
       controller.setFollowUpTime(_selectedTime);
+      // Follow-up notes are commitments for the next visit -- they must not
+      // overwrite the obstacle the marketer already selected on the summary.
       if (_notesController.text.trim().isNotEmpty) {
-        controller.obstaclesController.text = _notesController.text.trim();
+        controller.commitmentsController.text = _notesController.text.trim();
       }
     }
 
     final reviewVisit = widget.visit.copyWith(
       closingReason: finalReason,
       nextFollowUpDate: combinedDateTime,
-      obstaclesNotes: _notesController.text.trim().isNotEmpty
+      nextFollowUpCommitments: _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
-          : widget.visit.obstaclesNotes,
+          : widget.visit.nextFollowUpCommitments,
     );
 
     Get.to(() => SubmitVisitSummaryScreen(visit: reviewVisit));

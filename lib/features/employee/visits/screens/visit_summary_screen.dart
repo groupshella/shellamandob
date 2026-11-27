@@ -83,9 +83,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
         // pre-existing merchant account) has no storeId, so there's no
         // contacts registry to fetch -- falling back to the visit's own id
         // here used to look like a store id and 404 on the backend.
-        if (widget.visit.storeId != null && widget.visit.storeId! > 0) {
-          controller.loadStoreContacts(widget.visit.storeId!);
-        }
+        controller.loadContactsForVisit(widget.visit);
         controller.commitmentsController.text =
             widget.visit.nextFollowUpCommitments ?? '';
         controller.confidentialNotesController.text =

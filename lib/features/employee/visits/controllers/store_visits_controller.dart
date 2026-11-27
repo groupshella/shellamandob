@@ -490,7 +490,46 @@ class StoreVisitsController extends GetxController {
     loadMerchantPromos();
   }
 
+  // ------------------------------------------------------------------
+  // Live distance: the server's distance_km is never computed (always 0),
+  // so cards showed "0.0 كم". Compute it from the marketer's last known
+  // GPS position to the store's coordinates instead.
+  // ------------------------------------------------------------------
+  Position? _lastKnownPosition;
+
+  Future<void> refreshLastKnownPosition() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final pos = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+          ).timeout(const Duration(seconds: 8));
+      _lastKnownPosition = pos;
+      update();
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] refreshLastKnownPosition: $e');
+    }
+  }
+
+  /// Distance (km) from the marketer to the store, or null when unknown.
+  double? liveDistanceKm(StoreVisitModel visit) {
+    final pos = _lastKnownPosition;
+    if (pos == null || visit.latitude == null || visit.longitude == null) {
+      return visit.distanceKm > 0 ? visit.distanceKm : null;
+    }
+    return Geolocator.distanceBetween(pos.latitude, pos.longitude, visit.latitude!, visit.longitude!) / 1000.0;
+  }
+
+  /// Display text for a visit's distance: "1.2" or "-" when unknown.
+  String distanceText(StoreVisitModel visit) {
+    final km = liveDistanceKm(visit);
+    return km == null ? '-' : km.toStringAsFixed(1);
+  }
+
   Future<void> loadVisits({bool notify = true}) async {
+    refreshLastKnownPosition();
     isLoading = true;
     if (notify) update();
     try {
@@ -1910,6 +1949,36 @@ class StoreVisitsController extends GetxController {
   List<StoreContactModel> storeContacts = [];
   bool isLoadingContacts = false;
 
+  /// Loads the contacts for this visit: by the real store when the visit is
+  /// tied to one, otherwise by the visit itself (field-discovered stores have
+  /// no stores row yet). Always clears the previous visit's contacts first so
+  /// they never leak into another store's summary.
+  Future<void> loadContactsForVisit(StoreVisitModel visit) async {
+    storeContacts = [];
+    update();
+    final int storeId = (visit.storeId != null && visit.storeId! > 0) ? visit.storeId! : 0;
+    final int? visitId = int.tryParse(visit.id);
+    if (storeId == 0 && visitId == null) return;
+    try {
+      isLoadingContacts = true;
+      update();
+      if (Get.isRegistered<ApiClient>()) {
+        final query = visitId != null ? '?marketer_visit_id=$visitId' : '';
+        final res = await Get.find<ApiClient>().getData('/api/v1/customer/marketer/stores/$storeId/contacts$query');
+        if (res.statusCode == 200 && res.body != null && res.body['data'] is List) {
+          storeContacts = (res.body['data'] as List)
+              .map((c) => StoreContactModel.fromJson(Map<String, dynamic>.from(c)))
+              .toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ [StoreVisitsController] loadContactsForVisit error: $e');
+    } finally {
+      isLoadingContacts = false;
+      update();
+    }
+  }
+
   Future<void> loadStoreContacts(int storeId) async {
     try {
       isLoadingContacts = true;
@@ -1955,6 +2024,13 @@ class StoreVisitsController extends GetxController {
           if (notes != null) 'notes': notes,
         };
         final res = await Get.find<ApiClient>().postData('/api/v1/customer/marketer/stores/$storeId/contacts', body);
+        if (res.statusCode != 200 && res.statusCode != 201) {
+          // The contact was NOT saved on the server -- say so instead of
+          // pretending it was (that silently lost marketers' contacts before).
+          final msg = res.body is Map ? res.body['message']?.toString() : null;
+          showCustomSnackBar(msg ?? 'contact_save_failed'.tr, isError: true, showDuration: 4);
+          return false;
+        }
         if (res.statusCode == 200 || res.statusCode == 201) {
           if (res.body != null && res.body['data'] != null) {
             final newContact = StoreContactModel.fromJson(Map<String, dynamic>.from(res.body['data']));
@@ -1980,8 +2056,11 @@ class StoreVisitsController extends GetxController {
       }
     } catch (e) {
       debugPrint('❌ [StoreVisitsController] addStoreContact error: $e');
+      showCustomSnackBar('contact_save_failed'.tr, isError: true, showDuration: 4);
+      return false;
     }
-    // Optimistic fallback for offline/local continuity
+    // Only reached when no ApiClient is registered (should not happen in the
+    // real app) -- keep the local entry so the form isn't lost.
     storeContacts.insert(0, StoreContactModel(
       storeId: storeId,
       name: name,

@@ -59,9 +59,9 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
     }
     final ctrl = Get.find<StoreVisitsController>();
     try {
-      if (widget.isReadOnly && widget.visit.storeId != null) {
+      if (widget.isReadOnly) {
         try {
-          await ctrl.loadStoreContacts(widget.visit.storeId!);
+          await ctrl.loadContactsForVisit(widget.visit);
           if (mounted) setState(() {});
         } catch (_) {}
       }
@@ -494,8 +494,8 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: _buildBadgeRow(
                             label: 'store_role_label'.tr,
-                            value: primaryContact?.role ??
-                                widget.visit.interviewedPersonRole ??
+                            value: _roleLabel(primaryContact?.role ??
+                                widget.visit.interviewedPersonRole) ??
                                 'store_owner_role'.tr,
                             subText: subText,
                             bg: isDark
@@ -542,8 +542,7 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                           padding: const EdgeInsets.only(top: 10),
                           child: _buildKeyValueRow(
                             'preferred_training_lang_label'.tr,
-                            primaryContact?.preferredLanguage ??
-                                'arabic_lang_label'.tr,
+                            _languageLabel(primaryContact?.preferredLanguage),
                             darkText,
                             subText,
                           ),
@@ -658,6 +657,18 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                             ],
                           ),
                         ),
+                        if (widget.visit.nextFollowUpDate != null) ...[
+                          Divider(height: 1, thickness: 0.8, color: borderColor),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: _buildKeyValueRow(
+                              'next_follow_up_label'.tr,
+                              _formatFollowUp(widget.visit.nextFollowUpDate!),
+                              darkText,
+                              subText,
+                            ),
+                          ),
+                        ],
                         Divider(height: 1, thickness: 0.8, color: borderColor),
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1089,6 +1100,36 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
       ),
       child: child,
     );
+  }
+
+  /// Human label for a contact role key (owner, cashier, worker, ...).
+  String? _roleLabel(String? role) {
+    if (role == null || role.trim().isEmpty) return null;
+    final key = 'role_${role.trim().toLowerCase()}';
+    final label = key.tr;
+    return label == key ? role : label;
+  }
+
+  /// Human label for a language code (ar, en, ur, bn, tl).
+  String _languageLabel(String? code) {
+    switch ((code ?? 'ar').toLowerCase()) {
+      case 'en':
+        return 'English';
+      case 'ur':
+        return 'اردو (Urdu)';
+      case 'bn':
+        return 'বাংলা (Bengali)';
+      case 'tl':
+        return 'Tagalog';
+      default:
+        return 'arabic_lang_label'.tr;
+    }
+  }
+
+  String _formatFollowUp(DateTime dt) {
+    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final period = dt.hour < 12 ? 'AM' : 'PM';
+    return '${dt.day}/${dt.month}/${dt.year} - $h:${dt.minute.toString().padLeft(2, '0')} $period';
   }
 
   Widget _buildKeyValueRow(

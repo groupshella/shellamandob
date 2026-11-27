@@ -604,7 +604,7 @@ class _StoreVisitMapScreenState extends State<StoreVisitMapScreen> {
             '${_routeDurationText != null ? ' · $_routeDurationText' : ''}'
         : _liveDistanceKm != null
             ? '${_liveDistanceKm!.toStringAsFixed(1)} ${'km_from_your_location'.tr}'
-            : '${visit.distanceKm} ${'km_short'.tr}';
+            : '${Get.isRegistered<StoreVisitsController>() ? Get.find<StoreVisitsController>().distanceText(visit) : '-'} ${'km_short'.tr}';
 
     return Container(
       padding: const EdgeInsets.all(16),

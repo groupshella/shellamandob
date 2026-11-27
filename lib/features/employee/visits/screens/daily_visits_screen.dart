@@ -623,7 +623,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${visit.distanceKm} ${_tr('distance_km', 'كم')}',
+                          '${Get.find<StoreVisitsController>().distanceText(visit)} ${_tr('distance_km', 'كم')}',
                           style: TextStyle(
                             fontFamily: 'Tajawal',
                             fontSize: 12,
