@@ -3674,5 +3674,9 @@
   "role_marketer": "Marketer",
   "role_driver": "Driver",
   "next_follow_up_label": "Next follow-up",
-  "contact_save_failed": "Contact was not saved. Check your connection and try again."
+  "contact_save_failed": "Contact was not saved. Check your connection and try again.",
+  "invite_driver_to_app": "Invite to the Captain Shella app",
+  "invite_marketer_whatsapp_msg": "Hi @name 🌿\nYou are now registered as a Shella marketer.\nDownload the Shella app:\nAndroid: @android\niPhone: @ios\nSign in with your mobile @phone (you will receive a verification code).\nYour code: @code",
+  "invite_driver_whatsapp_msg": "Hi @name 🛵\nJoin Shella as a driver.\nDownload the Captain Shella app:\nAndroid: @android\niPhone: @ios\nWhen registering, enter the marketer code: @code",
+  "whatsapp_open_failed": "Could not open WhatsApp"
 }

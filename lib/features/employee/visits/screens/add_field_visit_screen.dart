@@ -372,17 +372,6 @@ class _AddFieldVisitScreenState extends State<AddFieldVisitScreen> {
                             ),
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      onPressed: () => _handleCapturePhoto(fromGallery: true),
-                      icon: Icon(IconlyLight.image, size: 18, color: hintText),
-                      label: Text(
-                        'choose_from_gallery'.tr,
-                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w500, color: hintText),
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 4),
 
                   Text(

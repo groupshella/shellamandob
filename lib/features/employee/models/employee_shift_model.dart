@@ -48,7 +48,7 @@ class EmployeeShiftModel {
     this.overtimeHoursText = '',
     this.approvedLeaveSeconds = 0,
     this.approvedLeaveHoursText = '',
-    this.dailyTargetVisits = 8,
+    this.dailyTargetVisits = 16,
     this.totalVisits = 0,
     this.completedVisits = 0,
     this.upcomingVisits = 0,

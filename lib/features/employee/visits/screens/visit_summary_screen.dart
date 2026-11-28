@@ -106,11 +106,10 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
           controller.setSelectedObstacle(null);
         }
         if (widget.visit.closingReason != null) {
-          controller.reasonNotMetController.text = widget.visit.closingReason!;
-          controller.reasonRejectedController.text =
-              widget.visit.closingReason!;
-          controller.reasonDisqualifiedController.text =
-              widget.visit.closingReason!;
+          final reasonText = widget.visit.localizedClosingReason;
+          controller.reasonNotMetController.text = reasonText;
+          controller.reasonRejectedController.text = reasonText;
+          controller.reasonDisqualifiedController.text = reasonText;
         }
       }
     });
@@ -569,6 +568,23 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                       cardBg: cardBg,
                       borderColor: borderColor,
                       children: [
+                        CheckboxListTile(
+                          value: controller.contactRefused,
+                          onChanged: _isEditable ? (v) => controller.setContactRefused(v ?? false) : null,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          activeColor: _primaryGreen,
+                          title: Text(
+                            'contact_refused_by_merchant'.tr,
+                            style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w600, color: darkText),
+                          ),
+                          subtitle: Text(
+                            'contact_refused_by_merchant_hint'.tr,
+                            style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, color: subText),
+                          ),
+                        ),
+                        if (!controller.contactRefused) ...[
                         _buildInputField(
                           label: 'manager_name'.tr,
                           controller: controller.managerNameController,
@@ -589,6 +605,20 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                           readOnly: !_isEditable,
                           initialValue: currentVisit.phone,
                           onChanged: (_) => _syncInputsToController(controller),
+                          darkText: darkText,
+                          inputFill: inputFill,
+                          isDark: isDark,
+                        ),
+                        ],
+                        const SizedBox(height: 12),
+                        _buildInputField(
+                          label: 'visit_notes_label'.tr,
+                          controller: controller.visitNotesController,
+                          hintText: 'visit_notes_what_manager_said_hint'.tr,
+                          readOnly: !_isEditable,
+                          initialValue: currentVisit.visitNotes,
+                          onChanged: (_) {},
+                          maxLines: 4,
                           darkText: darkText,
                           inputFill: inputFill,
                           isDark: isDark,
@@ -1102,6 +1132,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
     required Color inputFill,
     required bool isDark,
     Widget? suffixIcon,
+    int maxLines = 1,
   }) {
     if (readOnly && controller.text.isEmpty && initialValue != null) {
       controller.text = initialValue;
@@ -1128,6 +1159,8 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
           onChanged: onChanged,
+          maxLines: maxLines,
+          minLines: 1,
           style: TextStyle(
             fontFamily: 'Tajawal',
             fontSize: 14,
@@ -1823,9 +1856,16 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                   // When the owner wasn't met, the decision maker's details
                   // are accepted instead of the manager's.
                   final managerName = controller.managerNameController.text.trim();
+                  final bool contactRefused = controller.contactRefused;
+                  if (contactRefused && controller.visitNotesController.text.trim().length < 5) {
+                    showCustomSnackBar('contact_refused_notes_required'.tr, isError: true, showDuration: 4);
+                    return;
+                  }
                   final bool hasManager = managerName.isNotEmpty &&
                       VisitDataValidator.isValidSaudiMobile(controller.phoneController.text);
-                  if (controller.selectedPipelineStep == StorePipelineStep.notMet) {
+                  if (contactRefused) {
+                    // documented in the visit notes above
+                  } else if (controller.selectedPipelineStep == StorePipelineStep.notMet) {
                     final bool hasDecisionMaker =
                         controller.decisionMakerNameController.text.trim().isNotEmpty &&
                             VisitDataValidator.isValidSaudiMobile(controller.decisionMakerPhoneController.text);
@@ -2141,7 +2181,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
     final isExtended = controller.isAutoExtended;
     final remainingMin = controller.remainingMinutes;
     final isCritical = controller.remainingVisitSeconds <= 0;
-    final totalLimitSec = isExtended ? (60 * 60) : (30 * 60);
+    final totalLimitSec = controller.maxVisitMinutes * 60;
     final elapsedSec = controller.elapsedVisitSeconds;
     final progress = (elapsedSec / totalLimitSec).clamp(0.0, 1.0);
 

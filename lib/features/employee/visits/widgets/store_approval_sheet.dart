@@ -144,17 +144,6 @@ class _StoreApprovalSheetBodyState extends State<_StoreApprovalSheetBody> {
                       ),
               ),
             ),
-            Align(
-              alignment: Alignment.center,
-              child: TextButton.icon(
-                onPressed: () => _handleCapturePhoto(fromGallery: true),
-                icon: Icon(IconlyLight.image, size: 18, color: theme.hintColor),
-                label: Text(
-                  'choose_from_gallery'.tr,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: theme.hintColor),
-                ),
-              ),
-            ),
             const SizedBox(height: 4),
 
             // Step 2: confirm location

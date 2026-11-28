@@ -540,7 +540,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  visit.address.isNotEmpty ? visit.address : 'not_specified_address'.tr,
+                                  Get.find<StoreVisitsController>().addressFor(visit),
                                   style: TextStyle(
                                     fontFamily: 'Tajawal',
                                     fontSize: 12,

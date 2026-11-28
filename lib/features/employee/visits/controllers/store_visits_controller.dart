@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart' as geo;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -23,9 +26,39 @@ class StoreVisitsController extends GetxController {
   final ImagePicker _picker = ImagePicker();
 
   // Daily target constants
-  static const int dailyTargetVisits = 8;
-  static const int baseMaxVisitMinutes = 30;
+  // Approved daily target (16 successful visits). The server sends the real
+  // value; this is only the fallback when it doesn't.
+  static const int dailyTargetVisits = 16;
   static const int autoExtensionMinutes = 30;
+
+  // Visit rules come from the server (business_settings, editable by admin);
+  // these are only the fallbacks until GET marketer/visit-rules answers.
+  int _baseVisitMinutes = 20;
+  int _closeRadiusMeters = 50;
+  bool _closeRequiresLocation = true;
+  int get baseMaxVisitMinutes => _baseVisitMinutes;
+  int get closeRadiusMeters => _closeRadiusMeters;
+  bool get closeRequiresLocation => _closeRequiresLocation;
+
+  Future<void> loadVisitRules() async {
+    try {
+      if (!Get.isRegistered<ApiClient>()) return;
+      final res = await Get.find<ApiClient>().getData(
+        AppConstants.marketerVisitRulesUri,
+        useEtag: false,
+        headers: {'X-No-ETag': '1', 'Cache-Control': 'no-cache'},
+      );
+      final data = res.statusCode == 200 ? res.body?['data'] : null;
+      if (data is Map) {
+        _baseVisitMinutes = int.tryParse('${data['base_visit_minutes']}') ?? _baseVisitMinutes;
+        _closeRadiusMeters = int.tryParse('${data['close_radius_m']}') ?? _closeRadiusMeters;
+        _closeRequiresLocation = data['close_requires_location'] != false;
+        update();
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] loadVisitRules: $e');
+    }
+  }
 
   int _extensionMinutes = 0;
   int get extensionMinutes => _extensionMinutes;
@@ -485,6 +518,7 @@ class StoreVisitsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    loadVisitRules();
     loadVisits();
     loadRewardSettings();
     loadMerchantPromos();
@@ -496,6 +530,71 @@ class StoreVisitsController extends GetxController {
   // GPS position to the store's coordinates instead.
   // ------------------------------------------------------------------
   Position? _lastKnownPosition;
+
+  // ------------------------------------------------------------------
+  // Real address / time / duration for visit cards (instead of
+  // "لم يتم تحديد العنوان", a fixed 09:00 AM and a fixed 30 minutes).
+  // ------------------------------------------------------------------
+  final Map<String, String> _resolvedAddresses = {};
+  final Set<String> _addressLookups = {};
+
+  /// The visit's address; when the server has none but the store's GPS pin
+  /// exists, reverse-geocode it once and cache the result.
+  String addressFor(StoreVisitModel visit) {
+    if (visit.address.trim().isNotEmpty) return visit.address;
+    final cached = _resolvedAddresses[visit.id];
+    if (cached != null && cached.isNotEmpty) return cached;
+    if (visit.latitude != null && visit.longitude != null) {
+      _resolveAddress(visit);
+      return '${visit.latitude!.toStringAsFixed(5)}, ${visit.longitude!.toStringAsFixed(5)}';
+    }
+    return 'not_specified_address'.tr;
+  }
+
+  Future<void> _resolveAddress(StoreVisitModel visit) async {
+    if (_addressLookups.contains(visit.id)) return;
+    _addressLookups.add(visit.id);
+    try {
+      final marks = await geo.placemarkFromCoordinates(visit.latitude!, visit.longitude!);
+      if (marks.isNotEmpty) {
+        final p = marks.first;
+        final parts = [p.street, p.subLocality, p.locality]
+            .where((e) => e != null && e.trim().isNotEmpty)
+            .map((e) => e!.trim())
+            .toSet()
+            .toList();
+        if (parts.isNotEmpty) {
+          _resolvedAddresses[visit.id] = parts.join('، ');
+          update();
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] reverse geocode failed for ${visit.id}: $e');
+    }
+  }
+
+  /// Time to show for a visit: the scheduled follow-up time when one exists,
+  /// otherwise the real start time, otherwise the planned time slot.
+  String visitTimeText(StoreVisitModel visit) {
+    final DateTime? t = (visit.visitStatus == StoreVisitStatus.followUp && visit.nextFollowUpDate != null)
+        ? visit.nextFollowUpDate
+        : (visit.startedAt ?? visit.nextFollowUpDate);
+    if (t != null) {
+      final local = t.isUtc ? t.toLocal() : t;
+      return DateFormat('d/M  h:mm a').format(local);
+    }
+    return visit.localizedTimeSlot.isNotEmpty ? visit.localizedTimeSlot : '-';
+  }
+
+  /// Real visit duration in minutes, or null when the visit has none yet.
+  int? visitDurationMinutes(StoreVisitModel visit) {
+    if (visit.durationMinutes > 0) return visit.durationMinutes;
+    if (visit.startedAt != null && visit.completedAt != null) {
+      final m = visit.completedAt!.difference(visit.startedAt!).inMinutes;
+      return m > 0 ? m : null;
+    }
+    return null;
+  }
 
   Future<void> refreshLastKnownPosition() async {
     try {
@@ -549,6 +648,7 @@ class StoreVisitsController extends GetxController {
             }
           }
           debugPrint('✅ [StoreVisitsController] Loaded ${_allVisits.length} visits successfully');
+          _syncActiveVisitWithServer();
           isLoading = false;
           if (notify) update();
           return;
@@ -559,6 +659,40 @@ class StoreVisitsController extends GetxController {
     }
     isLoading = false;
     if (notify) update();
+  }
+
+  /// The server is the source of truth for the open visit: after a restart
+  /// (call, app killed) the open visit is resumed with its real elapsed time,
+  /// and a visit the server already closed (auto-close / shift end) is
+  /// dropped instead of showing as "in progress" forever.
+  void _syncActiveVisitWithServer() {
+    StoreVisitModel? serverOpen;
+    for (final v in _allVisits) {
+      if (v.visitStatus == StoreVisitStatus.inProgress && v.startedAt != null) {
+        serverOpen = v;
+        break;
+      }
+    }
+    if (_activeVisit != null) {
+      final stillOpen = serverOpen != null && serverOpen.id == _activeVisit!.id;
+      if (!stillOpen && _activeVisit!.startedAt != null) {
+        _visitTimer?.cancel();
+        _activeVisit = null;
+        _elapsedVisitSeconds = 0;
+      }
+    }
+    if (_activeVisit == null && serverOpen != null) {
+      resumeVisit(serverOpen);
+    }
+  }
+
+  /// Elapsed time of the open visit, always derived from its start time so a
+  /// phone call, backgrounding or an app restart can never reset or pause it.
+  int _wallClockElapsed(int fallback) {
+    final startedAt = _activeVisit?.startedAt;
+    if (startedAt == null) return fallback;
+    final diff = DateTime.now().difference(startedAt).inSeconds;
+    return diff < 0 ? 0 : diff;
   }
 
   // Shared store pool for the marketer's own locked zone (قاعدة المحلات).
@@ -652,6 +786,7 @@ class StoreVisitsController extends GetxController {
     phoneController.dispose();
     openingsController.dispose();
     crNumberController.dispose();
+    visitNotesController.dispose();
     nextAppointmentController.dispose();
     commitmentsController.dispose();
     obstaclesController.dispose();
@@ -745,7 +880,7 @@ class StoreVisitsController extends GetxController {
     registerActivity();
     try {
       final XFile? photo = await _picker.pickImage(
-        source: fromGallery ? ImageSource.gallery : ImageSource.camera,
+        source: ImageSource.camera, // camera only: gallery uploads are not accepted as visit proof
         imageQuality: 70,
         maxWidth: 1600,
         maxHeight: 1600,
@@ -761,7 +896,7 @@ class StoreVisitsController extends GetxController {
         debugPrint('Falling back to gallery...');
         try {
           final XFile? photo = await _picker.pickImage(
-            source: ImageSource.gallery,
+            source: ImageSource.camera,
             imageQuality: 70,
             maxWidth: 1600,
             maxHeight: 1600,
@@ -853,6 +988,8 @@ class StoreVisitsController extends GetxController {
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
       _loadCrRefusal(visit);
+      visitNotesController.text = visit.visitNotes ?? '';
+      _contactRefused = visit.contactRefused;
       _selectedPipelineStep = visit.pipelineStep;
       _frontImagePath = visit.frontImagePath;
       _insideImagePath = visit.insideImagePath;
@@ -884,7 +1021,7 @@ class StoreVisitsController extends GetxController {
       _extensionMinutes = visit.extendedMinutes;
 
       final diff = now.difference(startedAt).inSeconds;
-      _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+      _elapsedVisitSeconds = diff < 0 ? 0 : diff;
       _inactivitySeconds = 0;
 
       // Update in all visits list immediately
@@ -919,7 +1056,7 @@ class StoreVisitsController extends GetxController {
             if (serverStartedAt != null && _activeVisit != null) {
               _activeVisit = _activeVisit!.copyWith(startedAt: serverStartedAt);
               final sDiff = DateTime.now().difference(serverStartedAt).inSeconds;
-              _elapsedVisitSeconds = sDiff.clamp(0, maxVisitMinutes * 60);
+              _elapsedVisitSeconds = sDiff < 0 ? 0 : sDiff;
               update();
             }
           }
@@ -1006,6 +1143,8 @@ class StoreVisitsController extends GetxController {
         phoneController.clear();
         openingsController.text = '1';
         crNumberController.clear();
+        visitNotesController.clear();
+        _contactRefused = false;
         _selectedPipelineStep = visit.pipelineStep;
         _frontImagePath = visit.frontImagePath;
         _insideImagePath = null;
@@ -1263,6 +1402,8 @@ class StoreVisitsController extends GetxController {
     openingsController.text = visit.openingsCount.toString();
     crNumberController.text = visit.crNumber;
     _loadCrRefusal(visit);
+    visitNotesController.text = visit.visitNotes ?? '';
+    _contactRefused = visit.contactRefused;
     decisionMakerNameController.text = visit.decisionMakerName ?? '';
     decisionMakerPhoneController.text = visit.decisionMakerPhone ?? '';
     _selectedDecisionMakerBestTime = visit.decisionMakerBestTime;
@@ -1301,7 +1442,7 @@ class StoreVisitsController extends GetxController {
     final now = DateTime.now();
     final startedAt = visit.startedAt ?? now;
     final diff = now.difference(startedAt).inSeconds;
-    _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+    _elapsedVisitSeconds = diff < 0 ? 0 : diff;
     _inactivitySeconds = 0;
 
     final index = _allVisits.indexWhere((v) => v.id == visit.id);
@@ -1316,7 +1457,7 @@ class StoreVisitsController extends GetxController {
   void _startVisitTimer() {
     _visitTimer?.cancel();
     _visitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      _elapsedVisitSeconds++;
+      _elapsedVisitSeconds = _wallClockElapsed(_elapsedVisitSeconds + 1);
       _inactivitySeconds++;
 
       // Trigger anti-fraud inactivity warnings if inactive for >= 10 minutes (bypassed in test/local mode)
@@ -1478,6 +1619,73 @@ class StoreVisitsController extends GetxController {
     update();
   }
 
+  // ------------------------------------------------------------------
+  // Store-radius proof: documentation photos and closing an open visit are
+  // only allowed physically at the store (radius from the server rules).
+  // ------------------------------------------------------------------
+  Future<Position?> _currentPositionForProof() async {
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        return null;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      ).timeout(const Duration(seconds: 12));
+      _lastKnownPosition = pos;
+      return pos;
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] proof position failed: $e');
+      return null;
+    }
+  }
+
+  bool _isInsideRadius(StoreVisitModel visit, Position pos) {
+    if (pos.isMocked) {
+      showCustomSnackBar('mock_location_detected'.tr, isError: true, showDuration: 4);
+      return false;
+    }
+    if (visit.latitude == null || visit.longitude == null) return true;
+    final meters = Geolocator.distanceBetween(pos.latitude, pos.longitude, visit.latitude!, visit.longitude!).round();
+    if (meters > closeRadiusMeters) {
+      showCustomSnackBar(
+        'outside_store_radius'.trParams({'distance': '$meters', 'radius': '$closeRadiusMeters'}),
+        isError: true,
+        showDuration: 5,
+      );
+      return false;
+    }
+    return true;
+  }
+
+  /// True when there is no open visit to check against, or the marketer is
+  /// inside the open visit's store radius right now.
+  Future<bool> ensureInsideStoreRadius() async {
+    final visit = _activeVisit;
+    if (visit == null) return true;
+    final pos = await _currentPositionForProof();
+    if (pos == null) {
+      showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
+      return false;
+    }
+    return _isInsideRadius(visit, pos);
+  }
+
+  // ------------------------------------------------------------------
+  // Visit notes (what the manager/owner said) + "merchant refused to give
+  // contact data" instead of typing junk like "رافض" into name/phone.
+  // ------------------------------------------------------------------
+  final TextEditingController visitNotesController = TextEditingController();
+  bool _contactRefused = false;
+  bool get contactRefused => _contactRefused;
+  void setContactRefused(bool value) {
+    _contactRefused = value;
+    update();
+  }
+
   // Anti-spoofing live camera capture (strictly camera, no gallery)
   Future<void> captureStorePhoto({required bool isFrontImage}) async {
     if (isFrontImage) {
@@ -1489,6 +1697,7 @@ class StoreVisitsController extends GetxController {
 
   Future<void> captureFrontImage() async {
     registerActivity();
+    if (!await ensureInsideStoreRadius()) return;
     try {
       final XFile? photo = await _picker.pickImage(
         source: ImageSource.camera,
@@ -1506,7 +1715,7 @@ class StoreVisitsController extends GetxController {
       debugPrint('Front photo capture camera error: $e. Falling back to gallery...');
       try {
         final XFile? photo = await _picker.pickImage(
-          source: ImageSource.gallery,
+          source: ImageSource.camera,
           imageQuality: 70,
         maxWidth: 1600,
         maxHeight: 1600,
@@ -1524,6 +1733,7 @@ class StoreVisitsController extends GetxController {
 
   Future<void> captureInsideImage() async {
     registerActivity();
+    if (!await ensureInsideStoreRadius()) return;
     try {
       final XFile? photo = await _picker.pickImage(
         source: ImageSource.camera,
@@ -1541,7 +1751,7 @@ class StoreVisitsController extends GetxController {
       debugPrint('Inside photo capture camera error: $e. Falling back to gallery...');
       try {
         final XFile? photo = await _picker.pickImage(
-          source: ImageSource.gallery,
+          source: ImageSource.camera,
           imageQuality: 70,
         maxWidth: 1600,
         maxHeight: 1600,
@@ -1587,6 +1797,21 @@ class StoreVisitsController extends GetxController {
   }) async {
     final baseVisit = targetVisit ?? _activeVisit;
     if (baseVisit == null) return false;
+
+    // An open visit can only be closed from inside the store radius; the
+    // server enforces the same rule (VISIT_OUTSIDE_STORE_RADIUS).
+    Position? closePosition;
+    if (baseVisit.visitStatus == StoreVisitStatus.inProgress) {
+      closePosition = await _currentPositionForProof();
+      if (closePosition == null) {
+        if (closeRequiresLocation) {
+          showCustomSnackBar('location_required_to_close_visit'.tr, isError: true, showDuration: 4);
+          return false;
+        }
+      } else if (!_isInsideRadius(baseVisit, closePosition)) {
+        return false;
+      }
+    }
 
     final bool isContractStep = (_selectedPipelineStep == StorePipelineStep.contractSigned ||
         baseVisit.pipelineStep == StorePipelineStep.contractSigned);
@@ -1662,6 +1887,8 @@ class StoreVisitsController extends GetxController {
       phone: effectivePhone,
       openingsCount: effectiveOpenings,
       crNumber: effectiveCrNumber,
+      visitNotes: visitNotesController.text.trim(),
+      contactRefused: _contactRefused,
       decisionMakerName: decisionMakerNameController.text.trim().isNotEmpty ? decisionMakerNameController.text.trim() : baseVisit.decisionMakerName,
       decisionMakerPhone: decisionMakerPhoneController.text.trim().isNotEmpty ? decisionMakerPhoneController.text.trim() : baseVisit.decisionMakerPhone,
       decisionMakerBestTime: _selectedDecisionMakerBestTime ?? baseVisit.decisionMakerBestTime,
@@ -1749,6 +1976,11 @@ class StoreVisitsController extends GetxController {
             // as true, so booleans must travel as "1"/"0" over multipart, not
             // "true"/"false" -- that only holds for real JSON requests.
             'is_qualified': updated.isQualifiedOutcome ? '1' : '0',
+            if (closePosition != null) 'latitude': closePosition.latitude.toString(),
+            if (closePosition != null) 'longitude': closePosition.longitude.toString(),
+            if (closePosition != null) 'location_accuracy': closePosition.accuracy.toStringAsFixed(0),
+            'visit_notes': visitNotesController.text.trim(),
+            'contact_refused': _contactRefused ? '1' : '0',
             'is_extended': updated.isExtended ? '1' : '0',
             'extended_minutes': updated.extendedMinutes.toString(),
             if (isFollowUpNeeded && updated.nextFollowUpDate != null)
@@ -2094,6 +2326,58 @@ class StoreVisitsController extends GetxController {
 
   /// Turns a store contact into a supervised marketer under the current
   /// growth specialist -- auto-approved, no admin review.
+  // Official store links (customer/partner app and the captain/driver app).
+  static const String _customerAppAndroid = 'https://play.google.com/store/apps/details?id=com.food.shala';
+  static const String _customerAppIos = 'https://apps.apple.com/sa/app/id6739772273';
+  static const String _driverAppAndroid = 'https://play.google.com/store/apps/details?id=com.delivery.shala';
+  static const String _driverAppIos = 'https://apps.apple.com/sa/app/id6739773753';
+
+  /// This specialist's own referral code (used to attribute drivers).
+  String? get myReferralCode {
+    try {
+      if (Get.isRegistered<ProfileController>()) {
+        final c = Get.find<ProfileController>().userInfoModel?.refCode;
+        if (c != null && c.trim().isNotEmpty) return c.trim();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Opens WhatsApp with a ready invitation: a converted marketer gets the
+  /// Shella app links + their own code (they sign in by OTP on their phone);
+  /// a driver gets the Captain app links + this specialist's code.
+  Future<void> sendWhatsAppInvite(StoreContactModel contact, {required bool driver, String? code}) async {
+    var phone = contact.phone.replaceAll(RegExp(r'\D'), '');
+    if (phone.startsWith('05')) {
+      phone = '966${phone.substring(1)}';
+    } else if (phone.startsWith('5')) {
+      phone = '966$phone';
+    }
+    final String effectiveCode = (driver ? myReferralCode : code) ?? '-';
+    final String message = driver
+        ? 'invite_driver_whatsapp_msg'.trParams({
+            'name': contact.name,
+            'android': _driverAppAndroid,
+            'ios': _driverAppIos,
+            'code': effectiveCode,
+          })
+        : 'invite_marketer_whatsapp_msg'.trParams({
+            'name': contact.name,
+            'android': _customerAppAndroid,
+            'ios': _customerAppIos,
+            'phone': contact.phone,
+            'code': effectiveCode,
+          });
+    final uri = Uri.parse('https://wa.me/$phone?text=${Uri.encodeComponent(message)}');
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        showCustomSnackBar('whatsapp_open_failed'.tr, isError: true);
+      }
+    } catch (_) {
+      showCustomSnackBar('whatsapp_open_failed'.tr, isError: true);
+    }
+  }
+
   Future<bool> convertContactToMarketer(StoreContactModel contact) async {
     if (!Get.isRegistered<ApiClient>()) return false;
     try {
@@ -2105,6 +2389,11 @@ class StoreVisitsController extends GetxController {
       });
       if (res.statusCode == 200 || res.statusCode == 201) {
         showCustomSnackBar('convert_to_marketer_success'.tr, isError: false);
+        // Tell the new marketer how to sign in and what their code is --
+        // converting alone created the account but never informed them.
+        final data = res.body is Map ? res.body['data'] : null;
+        final code = data is Map ? data['ref_code']?.toString() : null;
+        await sendWhatsAppInvite(contact, driver: false, code: code);
         return true;
       }
       final msg = res.body?['message'] ?? 'convert_to_marketer_failed'.tr;

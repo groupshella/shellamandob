@@ -232,9 +232,9 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            visit.address.isNotEmpty
-                                ? visit.address
-                                : 'not_specified_address'.tr,
+                            Get.isRegistered<StoreVisitsController>()
+                                ? Get.find<StoreVisitsController>().addressFor(visit)
+                                : (visit.address.isNotEmpty ? visit.address : 'not_specified_address'.tr),
                             style: TextStyle(
                               fontFamily: 'Tajawal',
                               fontSize: 12,

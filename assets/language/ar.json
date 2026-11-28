@@ -4273,5 +4273,9 @@
   "role_marketer": "مسوق",
   "role_driver": "سائق / مندوب توصيل",
   "next_follow_up_label": "موعد المتابعة",
-  "contact_save_failed": "لم يتم حفظ جهة الاتصال، تحقق من الاتصال وحاول مرة أخرى"
+  "contact_save_failed": "لم يتم حفظ جهة الاتصال، تحقق من الاتصال وحاول مرة أخرى",
+  "invite_driver_to_app": "دعوة للتسجيل في تطبيق كابتن شله",
+  "invite_marketer_whatsapp_msg": "مرحباً @name 🌿\nتم تسجيلك مسوقاً في شلة.\nحمّل تطبيق شلة:\nأندرويد: @android\nآيفون: @ios\nوسجّل دخولك برقم جوالك @phone (يصلك رمز تحقق برسالة).\nكودك: @code",
+  "invite_driver_whatsapp_msg": "مرحباً @name 🛵\nندعوك للانضمام لشلة كسائق.\nحمّل تطبيق كابتن شله:\nأندرويد: @android\nآيفون: @ios\nوعند التسجيل اكتب كود المسوق: @code",
+  "whatsapp_open_failed": "تعذر فتح الواتساب"
 }

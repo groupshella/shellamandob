@@ -52,7 +52,9 @@ class StoreContactsSectionWidget extends StatelessWidget {
         return '🇵🇰';
       case 'bn':
         return '🇧🇩';
-      case 'tl':
+      case 'hi':
+        return '🇮🇳';
+      case 'tl': // legacy contacts saved before Hindi replaced Tagalog
         return '🇵🇭';
       default:
         return '🌐';
@@ -197,7 +199,34 @@ class StoreContactsSectionWidget extends StatelessWidget {
                   ),
                 ],
               ),
-              if (!readOnly && contact.whatsappConsent) ...[
+              if (!readOnly && contact.role == 'driver') ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Get.find<StoreVisitsController>().sendWhatsAppInvite(contact, driver: true);
+                    },
+                    icon: const Icon(Icons.delivery_dining_outlined, size: 18, color: _primaryGreen),
+                    label: Text(
+                      'invite_driver_to_app'.tr,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _primaryGreen,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: _primaryGreen),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+              if (!readOnly && contact.whatsappConsent && contact.role != 'driver') ...[
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -294,12 +323,12 @@ class StoreContactsSectionWidget extends StatelessWidget {
       {'key': 'driver', 'label': 'role_driver'.tr},
     ];
 
-    // Figma Languages: 🇸🇦 العربية, 🇬🇧 English, 🇵🇰 اردو (Urdu), 🇧🇩 বাংলা (Bengali), 🇵🇭 Tagalog
+    // Languages: العربية, English, اردو (Urdu), हिन्दी (Hindi), বাংলা (Bengali). Hindi replaced Tagalog (Ali 2026-11-27).
     final languages = [
       {'key': 'ar', 'label': 'العربية', 'flag': '🇸🇦'},
       {'key': 'en', 'label': 'English', 'flag': '🇬🇧'},
       {'key': 'ur', 'label': 'اردو (Urdu)', 'flag': '🇵🇰'},
-      {'key': 'tl', 'label': 'Tagalog', 'flag': '🇵🇭'},
+      {'key': 'hi', 'label': 'हिन्दी (Hindi)', 'flag': '🇮🇳'},
       {'key': 'bn', 'label': 'বাংলা (Bengali)', 'flag': '🇧🇩'},
     ];
 
