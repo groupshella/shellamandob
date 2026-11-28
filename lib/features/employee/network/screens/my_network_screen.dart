@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:sixam_mart/features/employee/network/controllers/my_network_controller.dart';
 import 'package:sixam_mart/features/employee/network/models/network_models.dart';
 import 'package:sixam_mart/features/employee/network/screens/marketers_list_screen.dart';
+import 'package:sixam_mart/features/employee/network/screens/recruit_candidates_screen.dart';
 import 'package:sixam_mart/features/employee/network/screens/sub_marketer_profile_screen.dart';
 import 'package:sixam_mart/features/marketer/widgets/sar_currency_widget.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
@@ -87,6 +88,11 @@ class _MyNetworkScreenState extends State<MyNetworkScreen> {
                     darkText,
                     subText,
                   ),
+
+                  const SizedBox(height: 14),
+
+                  // 4. Record a recruited driver/marketer (kept under this specialist)
+                  _buildRecruitEntryCard(isDark, cardBg, darkText, subText),
 
                   const SizedBox(height: 24),
                 ],
@@ -818,5 +824,39 @@ class _MyNetworkScreenState extends State<MyNetworkScreen> {
     } catch (_) {
       return dt;
     }
+  }
+
+  Widget _buildRecruitEntryCard(bool isDark, Color cardBg, Color darkText, Color subText) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => Get.to(() => const RecruitCandidatesScreen()),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(20)),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: const Color(0xFF30913F).withValues(alpha: 0.12),
+              child: const Icon(Icons.person_add_alt_1_outlined, color: Color(0xFF30913F), size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('recruit_candidates_title'.tr,
+                      style: TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700, color: darkText)),
+                  const SizedBox(height: 2),
+                  Text('recruit_entry_subtitle'.tr,
+                      style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subText)),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: subText),
+          ],
+        ),
+      ),
+    );
   }
 }

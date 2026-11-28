@@ -682,7 +682,9 @@ class MarketerDashboardScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _buildGrowthBadge('${c.kpiGrowthPct}%', isDark),
+                  c.kpiGrowthPct == null
+                      ? const SizedBox.shrink()
+                      : _buildGrowthBadge('${c.kpiGrowthPct}%', isDark),
                 ],
               ),
               const SizedBox(height: 8),
@@ -726,7 +728,7 @@ class MarketerDashboardScreen extends StatelessWidget {
                   bgColor: isDark ? const Color(0xFF1C2028) : const Color(0xFFFCFCFD),
                   iconCircleColor: isDark ? const Color(0xFF374151) : const Color(0xFFC6C8CE),
                   iconAsset: 'assets/image/figma_kpi_profile_delete.svg',
-                  badgeText: '${c.kpiGrowthPct}%',
+                  badgeText: c.kpiGrowthPct == null ? null : '${c.kpiGrowthPct}%',
                   isDownBadge: true,
                   label: 'hesitant_customers_label'.tr,
                   value: '${c.hesitantCustomers} ${'customers_acc_unit'.tr}',
@@ -741,7 +743,7 @@ class MarketerDashboardScreen extends StatelessWidget {
                   bgColor: isDark ? const Color(0xFF1C2028) : Colors.white,
                   iconCircleColor: _primaryGreen,
                   iconAsset: 'assets/image/figma_kpi_user_tag.svg',
-                  badgeText: '${c.kpiGrowthPct}%',
+                  badgeText: c.kpiGrowthPct == null ? null : '${c.kpiGrowthPct}%',
                   isDownBadge: false,
                   label: 'marketers_joined_label'.tr,
                   value: '${c.joinedMarketersCount} ${'customers_acc_unit'.tr}',
@@ -756,7 +758,7 @@ class MarketerDashboardScreen extends StatelessWidget {
                   bgColor: isDark ? const Color(0xFF1C2028) : Colors.white,
                   iconCircleColor: _primaryGreen,
                   iconAsset: 'assets/image/figma_kpi_qr_scan.svg',
-                  badgeText: '${c.kpiGrowthPct}%',
+                  badgeText: c.kpiGrowthPct == null ? null : '${c.kpiGrowthPct}%',
                   isDownBadge: false,
                   label: 'total_qr_scans_label'.tr,
                   value: '${c.totalScans} ${'customers_acc_unit'.tr}',
@@ -774,7 +776,7 @@ class MarketerDashboardScreen extends StatelessWidget {
     required Color bgColor,
     required Color iconCircleColor,
     required String iconAsset,
-    required String badgeText,
+    required String? badgeText,
     required bool isDownBadge,
     required String label,
     required String value,
@@ -817,8 +819,8 @@ class MarketerDashboardScreen extends StatelessWidget {
                 ),
               ),
               isDownBadge
-                  ? _buildDownBadge(badgeText, isDark)
-                  : _buildGrowthBadge(badgeText, isDark),
+                  ? (badgeText == null ? const SizedBox.shrink() : _buildDownBadge(badgeText, isDark))
+                  : (badgeText == null ? const SizedBox.shrink() : _buildGrowthBadge(badgeText, isDark)),
             ],
           ),
           const SizedBox(height: 8),

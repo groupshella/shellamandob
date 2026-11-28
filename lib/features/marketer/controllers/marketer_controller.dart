@@ -102,7 +102,9 @@ class MarketerController extends GetxController implements GetxService {
   int get totalScans => int.tryParse('${_data?['total_scans'] ?? 0}') ?? 0;
   int get joinedMarketersCount => int.tryParse('${_data?['joined_marketers_count'] ?? _data?['sub_marketers_count'] ?? 0}') ?? 0;
   int get hesitantCustomers => int.tryParse('${_data?['hesitant_customers'] ?? 0}') ?? 0;
-  int get kpiGrowthPct => int.tryParse('${_data?['kpi_growth_pct'] ?? 12}') ?? 12;
+  /// Real period-over-period growth from the server, or null when there is
+  /// no data to compare (no more invented "12%" next to zero values).
+  int? get kpiGrowthPct => int.tryParse('${_data?['kpi_growth_pct'] ?? ''}');
 
   String get appliedAt {
     final raw = (_data?['applied_at'] ?? '').toString();

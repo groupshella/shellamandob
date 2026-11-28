@@ -48,7 +48,8 @@ class StoreVisitsController extends GetxController {
         useEtag: false,
         headers: {'X-No-ETag': '1', 'Cache-Control': 'no-cache'},
       );
-      final data = res.statusCode == 200 ? res.body?['data'] : null;
+      final body = res.body;
+      final data = (res.statusCode == 200 && body is Map) ? body['data'] : null;
       if (data is Map) {
         _baseVisitMinutes = int.tryParse('${data['base_visit_minutes']}') ?? _baseVisitMinutes;
         _closeRadiusMeters = int.tryParse('${data['close_radius_m']}') ?? _closeRadiusMeters;
