@@ -219,7 +219,7 @@ class AttendanceController extends GetxController implements GetxService {
   Future<void> captureSelfie({bool fromGallery = false}) async {
     try {
       final XFile? photo = await _picker.pickImage(
-        source: fromGallery ? ImageSource.gallery : ImageSource.camera,
+        source: ImageSource.camera, // camera only (attendance proof)
         preferredCameraDevice: CameraDevice.front,
         maxWidth: 800,
         maxHeight: 800,
@@ -232,7 +232,7 @@ class AttendanceController extends GetxController implements GetxService {
     } catch (_) {
       try {
         final XFile? photo = await _picker.pickImage(
-          source: ImageSource.gallery,
+          source: ImageSource.camera,
           maxWidth: 800,
           maxHeight: 800,
           imageQuality: 85,

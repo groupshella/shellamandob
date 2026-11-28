@@ -94,6 +94,8 @@ class StoreVisitModel {
   final String crNumber; // رقم السجل التجاري
   final bool crRefused; // التاجر رفض تقديم السجل التجاري
   final String? crRefusedReason; // سبب رفض تقديم السجل
+  final String? visitNotes; // ما قاله المسؤول خلال الزيارة
+  final bool contactRefused; // التاجر رفض تقديم بيانات التواصل
   final String address;
   final double? latitude;
   final double? longitude;
@@ -138,6 +140,8 @@ class StoreVisitModel {
     this.crNumber = '',
     this.crRefused = false,
     this.crRefusedReason,
+    this.visitNotes,
+    this.contactRefused = false,
     required this.address,
     this.latitude,
     this.longitude,
@@ -185,6 +189,8 @@ class StoreVisitModel {
     String? crNumber,
     bool? crRefused,
     String? crRefusedReason,
+    String? visitNotes,
+    bool? contactRefused,
     String? address,
     double? latitude,
     double? longitude,
@@ -227,6 +233,8 @@ class StoreVisitModel {
       crNumber: crNumber ?? this.crNumber,
       crRefused: crRefused ?? this.crRefused,
       crRefusedReason: crRefusedReason ?? this.crRefusedReason,
+      visitNotes: visitNotes ?? this.visitNotes,
+      contactRefused: contactRefused ?? this.contactRefused,
       address: address ?? this.address,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
@@ -267,6 +275,27 @@ class StoreVisitModel {
     }
     return null;
   }
+
+  /// The server stores the "why not closed" reason as a code (e.g.
+  /// waiting_owner_approval); map it to its translated label for display.
+  static const Map<String, String> closingReasonKeys = {
+    'needs_time': 'reason_needs_time',
+    'different_offer': 'reason_custom_offer',
+    'waiting_owner_approval': 'reason_waiting_owner',
+    'needs_more_details': 'reason_more_details',
+    'unsure_about_service': 'reason_unsure_service',
+    'currently_busy': 'reason_currently_busy',
+    'other': 'reason_other',
+  };
+
+  static String localizeReason(String? raw) {
+    final v = raw?.trim() ?? '';
+    if (v.isEmpty) return '';
+    final key = closingReasonKeys[v];
+    return key != null ? key.tr : v;
+  }
+
+  String get localizedClosingReason => localizeReason(closingReason);
 
   String get localizedTimeSlot {
     final lang = Get.locale?.languageCode ?? 'ar';
@@ -315,6 +344,8 @@ class StoreVisitModel {
       crNumber: json['cr_number']?.toString() ?? '',
       crRefused: json['cr_refused'] == true || '${json['cr_refused']}' == '1',
       crRefusedReason: json['cr_refused_reason']?.toString(),
+      visitNotes: json['visit_notes']?.toString(),
+      contactRefused: json['contact_refused'] == true || json['contact_refused']?.toString() == '1',
       address: json['address']?.toString() ?? '',
       latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
       longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,

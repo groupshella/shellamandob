@@ -47,7 +47,7 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
     // Start from the reason the marketer already chose on the visit summary
     // (obstacle / closing reason) instead of always defaulting to "needs time".
     final previous = (widget.visit.closingReason?.trim().isNotEmpty == true
-            ? widget.visit.closingReason
+            ? widget.visit.localizedClosingReason
             : widget.visit.obstaclesNotes)
         ?.trim();
     if (previous != null && previous.isNotEmpty) {

@@ -322,9 +322,7 @@ class _StoreVisitDetailScreenState extends State<StoreVisitDetailScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                visit.address.isNotEmpty
-                                    ? visit.address
-                                    : 'not_specified_address'.tr,
+                                Get.find<StoreVisitsController>().addressFor(visit),
                                 style: TextStyle(
                                   fontFamily: 'Tajawal',
                                   fontSize: 13,
@@ -340,9 +338,7 @@ class _StoreVisitDetailScreenState extends State<StoreVisitDetailScreen> {
                             Icon(IconlyLight.timeCircle, size: 16, color: subText),
                             const SizedBox(width: 8),
                             Text(
-                              visit.localizedTimeSlot.isNotEmpty
-                                  ? visit.localizedTimeSlot
-                                  : '09:00 AM',
+                              Get.find<StoreVisitsController>().visitTimeText(visit),
                               style: TextStyle(
                                 fontFamily: 'Tajawal',
                                 fontSize: 13,
@@ -353,7 +349,9 @@ class _StoreVisitDetailScreenState extends State<StoreVisitDetailScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${'visit_duration_label'.tr} 30 ${'minute_unit'.tr}',
+                          Get.find<StoreVisitsController>().visitDurationMinutes(visit) != null
+                              ? '${'visit_duration_label'.tr} ${Get.find<StoreVisitsController>().visitDurationMinutes(visit)} ${'minute_unit'.tr}'
+                              : '${'visit_duration_label'.tr} -',
                           style: TextStyle(
                             fontFamily: 'Tajawal',
                             fontSize: 13,
@@ -474,8 +472,8 @@ class _StoreVisitDetailScreenState extends State<StoreVisitDetailScreen> {
                           _buildKeyValueRow(
                             'not_met_reason_label'.tr,
                             _nonEmptyOrDash(
-                              _previousResult?['closing_reason']?.toString(),
-                              visit.closingReason,
+                              StoreVisitModel.localizeReason(_previousResult?['closing_reason']?.toString()),
+                              visit.localizedClosingReason,
                             ),
                             darkText,
                             subText,

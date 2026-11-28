@@ -534,20 +534,6 @@ class AttendanceStepperScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
 
-            // Secondary option: اختيار من المعرض
-            TextButton.icon(
-              onPressed: () => controller.captureSelfie(fromGallery: true),
-              icon: Icon(IconlyLight.image, size: 18, color: textSub),
-              label: Text(
-                'choose_from_gallery'.tr,
-                style: TextStyle(
-                  fontFamily: 'Tajawal',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: textSub,
-                ),
-              ),
-            ),
           ],
         ],
       ),

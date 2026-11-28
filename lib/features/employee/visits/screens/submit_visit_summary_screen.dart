@@ -602,8 +602,8 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: _buildKeyValueRow(
                             'not_met_reason_label'.tr,
-                            (widget.visit.closingReason ?? '').isNotEmpty
-                                ? widget.visit.closingReason!
+                            widget.visit.localizedClosingReason.isNotEmpty
+                                ? widget.visit.localizedClosingReason
                                 : '-',
                             darkText,
                             subText,
@@ -1119,7 +1119,9 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         return 'اردو (Urdu)';
       case 'bn':
         return 'বাংলা (Bengali)';
-      case 'tl':
+      case 'hi':
+        return 'हिन्दी (Hindi)';
+      case 'tl': // legacy
         return 'Tagalog';
       default:
         return 'arabic_lang_label'.tr;

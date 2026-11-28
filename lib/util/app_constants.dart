@@ -237,6 +237,8 @@ class AppConstants {
   static const String marketerWithdrawalsUri = '/api/v1/customer/marketer/withdrawals';
   static const String marketerWithdrawUri = '/api/v1/customer/marketer/withdraw';
   static const String marketerVisitsUri = '/api/v1/customer/marketer/visits';
+  static const String marketerVisitRulesUri = '/api/v1/customer/marketer/visit-rules';
+  static const String marketerRecruitsUri = '/api/v1/customer/marketer/recruits';
   static const String marketerLessonsUri = '/api/v1/customer/marketer/lessons';
   static const String marketerMerchantObjectionsUri = '/api/v1/customer/marketer/merchant-objections';
   static const String marketerVisitsStoreUri = '/api/v1/customer/marketer/visits/store';
