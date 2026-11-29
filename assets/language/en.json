@@ -4465,5 +4465,20 @@
   "calc_rule_breaks_deductions_desc": "Official breaks are tracked separately from wasted time, and any shift shortfall is calculated per the approved attendance policy.",
   "calc_rule_gps_quality_title": "GPS Verification & Visit Quality",
   "calc_rule_gps_quality_desc": "Starting and closing visits require high-accuracy GPS inside the store radius with no duplicate same-day store visits.",
-  "selected_map_location": "Selected Map Location"
+  "selected_map_location": "Selected Map Location",
+  "convert_to_marketer_btn": "Convert to Marketer",
+  "convert_to_marketer_confirm_title": "Convert Contact to Marketer",
+  "convert_to_marketer_confirm_desc": "{name} ({phone}) will be registered as a freelance marketer in your network with a personal referral code.",
+  "convert_to_marketer_success": "Contact converted to marketer successfully",
+  "convert_to_marketer_failed": "Failed to convert contact to marketer",
+  "confirm_action": "Confirm",
+  "shortfall_end_shift_title": "Warning: Shift Hours Incomplete",
+  "shortfall_end_shift_desc": "You completed {worked} out of 8 effective hours ({remaining} min remaining). Ending your shift now may incur a shortfall deduction.",
+  "confirm_end_shift_anyway": "End Shift Anyway",
+  "continue_working": "Continue Working",
+  "deductions_and_shortfalls_title": "Deductions & Shortfalls",
+  "deductions_total_label": "Total Deductions",
+  "shortfall_hours_label": "Shortfall Hours",
+  "deduction_days_label": "Shortfall Days",
+  "hours_unit": "hrs"
 }

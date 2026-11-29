@@ -202,6 +202,86 @@ class _GrowthSpecialistEarningsScreenState extends State<GrowthSpecialistEarning
                   ),
                   const SizedBox(height: 16),
 
+                  // G11: Attendance Deductions & Shortfalls Summary Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF281B1E) : const Color(0xFFFEF3F2),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF5C262B) : const Color(0xFFFECDCA),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.receipt_long_rounded, color: Color(0xFFB42318), size: 18),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'deductions_and_shortfalls_title'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  data.deductionsSummary.deductionsTotal.toStringAsFixed(2),
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                SarCurrencyWidget(
+                                  size: 13,
+                                  color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${'shortfall_hours_label'.tr}: ${data.deductionsSummary.shortfallHours.toStringAsFixed(1)} ${'hours_unit'.tr}',
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 12,
+                                  color: subTextColor,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${'deduction_days_label'.tr}: ${data.deductionsSummary.deductionDays} ${'days_unit'.tr}',
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                color: subTextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
                   // 2. Gray Rounded Container holding the 2x2 Grid with Protruding Top Circle Icons
                   Container(
                     padding: const EdgeInsets.fromLTRB(12, 28, 12, 14),

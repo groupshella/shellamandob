@@ -10,6 +10,7 @@ class MonthlyEarningsModel {
   final Layer3Network layer3Network;
   final Layer4Direct layer4Direct;
   final EarningsSummary summary;
+  final DeductionsSummaryInfo deductionsSummary;
 
   MonthlyEarningsModel({
     required this.status,
@@ -23,7 +24,8 @@ class MonthlyEarningsModel {
     required this.layer3Network,
     required this.layer4Direct,
     required this.summary,
-  });
+    DeductionsSummaryInfo? deductionsSummary,
+  }) : deductionsSummary = deductionsSummary ?? DeductionsSummaryInfo();
 
   factory MonthlyEarningsModel.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic> l1Json = json['layer1_salary'] is Map ? Map<String, dynamic>.from(json['layer1_salary']) : {};
@@ -61,6 +63,9 @@ class MonthlyEarningsModel {
               layer4DirectTotal: (l4Json['total_amount'] as num?)?.toDouble() ?? 0.0,
               totalMonthlyEarnings: totalEarnings,
             ),
+      deductionsSummary: json['deductions_summary'] is Map
+          ? DeductionsSummaryInfo.fromJson(Map<String, dynamic>.from(json['deductions_summary']))
+          : DeductionsSummaryInfo(),
     );
   }
 }
@@ -337,6 +342,28 @@ class EarningsSummary {
       layer3NetworkTotal: (json['layer3_network_total'] as num?)?.toDouble() ?? 0.0,
       layer4DirectTotal: (json['layer4_direct_total'] as num?)?.toDouble() ?? 0.0,
       totalMonthlyEarnings: (json['total_monthly_earnings'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class DeductionsSummaryInfo {
+  final double deductionsTotal;
+  final double shortfallHours;
+  final int deductionDays;
+
+  DeductionsSummaryInfo({
+    this.deductionsTotal = 0.0,
+    this.shortfallHours = 0.0,
+    this.deductionDays = 0,
+  });
+
+  factory DeductionsSummaryInfo.fromJson(Map<String, dynamic> json) {
+    return DeductionsSummaryInfo(
+      deductionsTotal: (json['deductions_total'] as num?)?.toDouble() ?? 0.0,
+      shortfallHours: (json['shortfall_hours'] as num?)?.toDouble() ?? 0.0,
+      deductionDays: json['deduction_days'] is int
+          ? json['deduction_days']
+          : int.tryParse('${json['deduction_days']}') ?? 0,
     );
   }
 }
