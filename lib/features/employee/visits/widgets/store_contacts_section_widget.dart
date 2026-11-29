@@ -53,7 +53,10 @@ class StoreContactsSectionWidget extends StatelessWidget {
         return 'UR';
       case 'bn':
         return 'BN';
+      case 'hi':
+        return 'HI';
       case 'tl':
+        // Historical Tagalog record compatibility (preserved without silent migration)
         return 'TL';
       default:
         return lang.toUpperCase();
@@ -236,12 +239,12 @@ class StoreContactsSectionWidget extends StatelessWidget {
       {'key': 'worker', 'label': 'role_worker'.tr},
     ];
 
-    // Languages with vector code badges (no emoji flags)
+    // Languages with vector code badges (G03: Tagalog replaced with Hindi)
     final languages = [
       {'key': 'ar', 'label': 'العربية', 'code': 'AR'},
       {'key': 'en', 'label': 'English', 'code': 'EN'},
       {'key': 'ur', 'label': 'اردو (Urdu)', 'code': 'UR'},
-      {'key': 'tl', 'label': 'Tagalog', 'code': 'TL'},
+      {'key': 'hi', 'label': 'हिन्दी (${'lang_hindi'.tr})', 'code': 'HI'},
       {'key': 'bn', 'label': 'বাংলা (Bengali)', 'code': 'BN'},
     ];
 

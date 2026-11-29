@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import '../models/employee_shift_model.dart';
@@ -11,6 +12,7 @@ import '../models/employee_warning_model.dart';
 import '../models/training_lesson_model.dart';
 import '../screens/account_frozen_screen.dart';
 import '../screens/employee_main_screen.dart';
+import '../services/gps_ping_queue_service.dart';
 import '../services/marketer_shift_service.dart';
 import '../visits/controllers/store_visits_controller.dart';
 
@@ -59,10 +61,8 @@ class EmployeeShiftController extends GetxController implements GetxService {
     super.onClose();
   }
 
-  /// Live location: foreground-only (no background tracking), running the
-  /// whole time this controller is alive (i.e. the app is open) regardless
-  /// of shift state, so the admin dashboard can show every marketer who has
-  /// the app open right now. Pings immediately, then every 60s.
+  /// Live location tracking (G08): high-accuracy 20s sampling with persistent
+  /// local offline queue, accuracy validation, and chronological flush.
   Future<void> _sendLocationPingOnce() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -81,9 +81,34 @@ class EmployeeShiftController extends GetxController implements GetxService {
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
       );
-      await _service.pingLocation(lat: pos.latitude, lng: pos.longitude);
+
+      final prefs = await SharedPreferences.getInstance();
+      final queue = GpsPingQueueService(prefs);
+      await queue.enqueue(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        accuracy: pos.accuracy,
+        speed: pos.speed,
+        heading: pos.heading,
+        recordedAt: pos.timestamp,
+      );
+      await queue.flush((ping) async {
+        final res = await _service.pingLocation(
+          lat: (ping['lat'] as num).toDouble(),
+          lng: (ping['lng'] as num).toDouble(),
+          accuracy: (ping['accuracy'] as num?)?.toDouble(),
+          speed: (ping['speed'] as num?)?.toDouble(),
+          heading: (ping['heading'] as num?)?.toDouble(),
+          recordedAt: ping['recorded_at']?.toString(),
+          pingId: ping['ping_id']?.toString(),
+        );
+        return res.statusCode == 200 || res.statusCode == 201;
+      });
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] location ping error: $e');
     }
@@ -92,7 +117,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
   void _startLocationPing() {
     _locationPingTimer?.cancel();
     _sendLocationPingOnce();
-    _locationPingTimer = Timer.periodic(const Duration(seconds: 60), (_) => _sendLocationPingOnce());
+    _locationPingTimer = Timer.periodic(const Duration(seconds: 20), (_) => _sendLocationPingOnce());
   }
 
   /// Load current active shift from server truth

@@ -169,6 +169,11 @@ class MarketerShiftService {
   Future<Response> pingLocation({
     required double lat,
     required double lng,
+    double? accuracy,
+    double? speed,
+    double? heading,
+    String? recordedAt,
+    String? pingId,
   }) async {
     try {
       return await apiClient.postData(
@@ -176,6 +181,11 @@ class MarketerShiftService {
         {
           'lat': lat,
           'lng': lng,
+          if (accuracy != null) 'accuracy': accuracy,
+          if (speed != null) 'speed': speed,
+          if (heading != null) 'heading': heading,
+          if (recordedAt != null) 'recorded_at': recordedAt,
+          if (pingId != null) 'ping_id': pingId,
         },
         handleError: false,
       );

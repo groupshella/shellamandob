@@ -65,11 +65,14 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
           if (mounted) setState(() {});
         } catch (_) {}
       }
-      final res = await ctrl.analyzeVisitSummary(widget.visit);
-      if (mounted) {
-        setState(() {
-          _aiAnalysis = res;
-        });
+      // G05: Only invoke Smart Analysis when feature flag is enabled (default disabled)
+      if (ctrl.isSmartAnalysisEnabled) {
+        final res = await ctrl.analyzeVisitSummary(widget.visit);
+        if (mounted) {
+          setState(() {
+            _aiAnalysis = res;
+          });
+        }
       }
     } catch (_) {
     } finally {
@@ -176,8 +179,11 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         ? Get.find<StoreVisitsController>()
         : null;
 
-    final fallbackDuration =
-        widget.visit.durationMinutes > 0 ? widget.visit.durationMinutes : 30;
+    final unresponsiveCap = ctrl?.unresponsiveVisitMaxMinutes ??
+        StoreVisitsController.defaultUnresponsiveVisitMaxMinutes;
+    final fallbackDuration = widget.visit.durationMinutes > 0
+        ? widget.visit.durationMinutes
+        : unresponsiveCap;
     final endTime = widget.visit.completedAt ??
         (widget.isReadOnly && widget.visit.startedAt != null
             ? widget.visit.startedAt!.add(Duration(minutes: fallbackDuration))
@@ -189,14 +195,18 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         : endTime.difference(startTime).inMinutes.clamp(1, 600);
     final extraMinutes = widget.visit.extendedMinutes > 0
         ? widget.visit.extendedMinutes
-        : (totalMinutes > 30 ? (totalMinutes - 30) : 0);
+        : (totalMinutes > unresponsiveCap
+            ? (totalMinutes - unresponsiveCap)
+            : 0);
     final baseMinutes =
         (totalMinutes - extraMinutes).clamp(1, totalMinutes);
 
     final contacts = ctrl?.storeContacts ?? [];
     final primaryContact = contacts.isNotEmpty ? contacts.first : null;
 
-    final hasContradiction = _aiAnalysis?['has_contradiction'] == true;
+    final isSmartAnalysisEnabled = ctrl?.isSmartAnalysisEnabled ?? false;
+    final hasContradiction =
+        isSmartAnalysisEnabled && _aiAnalysis?['has_contradiction'] == true;
     final interestScore =
         (_aiAnalysis?['interest_score'] as num?)?.toInt() ?? 0;
     final interestLabel = isAr
@@ -698,10 +708,11 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  if (isSmartAnalysisEnabled) ...[
+                    const SizedBox(height: 16),
 
-                  // 6. تحليل ذكي للزيارة (Figma 9944:99840 Purple / 9894:28197 Red)
-                  Container(
+                    // 6. تحليل ذكي للزيارة (Figma 9944:99840 Purple / 9894:28197 Red)
+                    Container(
                     padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -936,7 +947,8 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                               ],
                             ],
                           ),
-                  ),
+                    ),
+                  ],
 
                   if (!widget.isReadOnly) ...[
                     const SizedBox(height: 16),

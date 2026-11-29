@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -29,6 +30,108 @@ class StoreVisitsController extends GetxController {
   static const int dailyTargetVisits = 8;
   static const int baseMaxVisitMinutes = 30;
   static const int autoExtensionMinutes = 30;
+
+  // G04: Centralized config adapter for unresponsive visit cap (20-min default; responsive visits uncapped)
+  static const int defaultUnresponsiveVisitMaxMinutes = 20;
+  int _unresponsiveVisitMaxMinutes = defaultUnresponsiveVisitMaxMinutes;
+  int get unresponsiveVisitMaxMinutes => _unresponsiveVisitMaxMinutes;
+
+  /// Updates the unresponsive visit cap from remote server config when available.
+  void configureUnresponsiveVisitMaxMinutes(int? serverMinutes) {
+    if (serverMinutes != null && serverMinutes > 0 && serverMinutes <= 180) {
+      _unresponsiveVisitMaxMinutes = serverMinutes;
+      update();
+    }
+  }
+
+  /// Computes credited productive minutes vs wasted minutes for a visit.
+  /// Responsive visits are NEVER capped at 20 minutes.
+  int computeCreditedVisitMinutes(int elapsedMinutes, {required bool isResponsive}) {
+    if (elapsedMinutes <= 0) return 0;
+    if (isResponsive) return elapsedMinutes;
+    return elapsedMinutes.clamp(0, _unresponsiveVisitMaxMinutes);
+  }
+
+  int computeWastedVisitMinutes(int elapsedMinutes, {required bool isResponsive}) {
+    if (elapsedMinutes <= 0 || isResponsive) return 0;
+    return elapsedMinutes > _unresponsiveVisitMaxMinutes
+        ? elapsedMinutes - _unresponsiveVisitMaxMinutes
+        : 0;
+  }
+
+  // G05: Smart Analysis Feature Flag (defaults to disabled until management approval)
+  bool _isSmartAnalysisEnabled = false;
+  bool get isSmartAnalysisEnabled => _isSmartAnalysisEnabled;
+
+  void setSmartAnalysisEnabled(bool enabled) {
+    if (_isSmartAnalysisEnabled != enabled) {
+      _isSmartAnalysisEnabled = enabled;
+      update();
+    }
+  }
+
+  // G06: Structured domain error resolver (never exposes raw stack traces or internal exceptions)
+  String resolveVisitErrorMessage(Response res) {
+    final body = res.body is Map ? res.body as Map : null;
+    final code = (body?['code'] ?? body?['error_code'] ?? '').toString().toUpperCase().trim();
+    final serverMessage = body?['message']?.toString().trim();
+    final isSafeServerMsg = serverMessage != null &&
+        serverMessage.isNotEmpty &&
+        !serverMessage.contains('Exception') &&
+        !serverMessage.contains('SQLSTATE') &&
+        !serverMessage.contains('Stack trace') &&
+        serverMessage.length <= 240;
+
+    switch (code) {
+      case 'VISIT_OUTSIDE_STORE_RADIUS':
+        return isSafeServerMsg ? serverMessage : 'visit_err_outside_store_radius'.tr;
+      case 'STORE_ALREADY_VISITED_TODAY':
+        return isSafeServerMsg ? serverMessage : 'visit_err_already_visited_today'.tr;
+      case 'DUPLICATE_PHONE':
+        return isSafeServerMsg ? serverMessage : 'visit_err_duplicate_phone'.tr;
+      case 'DAILY_VISIT_LIMIT_REACHED':
+        return isSafeServerMsg ? serverMessage : 'visit_err_daily_limit_reached'.tr;
+      default:
+        return isSafeServerMsg ? serverMessage : 'visit_err_generic_submit'.tr;
+    }
+  }
+
+  // G07: Fresh, accuracy-validated GPS acquisition for close-visit (never substitutes 0,0 or stale coords)
+  Future<Position?> acquireFreshCloseVisitLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+
+      // Reject zero coordinates, poor accuracy (> 100m), or stale fixes (> 60s)
+      final isZero = pos.latitude == 0.0 && pos.longitude == 0.0;
+      final isInaccurate = pos.accuracy > 100.0;
+      final ageSeconds = DateTime.now().difference(pos.timestamp).inSeconds.abs();
+      final isStale = ageSeconds > 60;
+
+      if (isZero || isInaccurate || isStale) {
+        return null;
+      }
+      return pos;
+    } catch (_) {
+      return null;
+    }
+  }
 
   int _extensionMinutes = 0;
   int get extensionMinutes => _extensionMinutes;
@@ -1227,6 +1330,9 @@ class StoreVisitsController extends GetxController {
     _activeVisit = null;
     update();
 
+    // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
+    final Position? closePos = await acquireFreshCloseVisitLocation();
+
     // Call backend API and await
     try {
       if (Get.isRegistered<ApiClient>()) {
@@ -1240,6 +1346,11 @@ class StoreVisitsController extends GetxController {
         }
 
         final Map<String, dynamic> payload = {
+          if (closePos != null) ...{
+            'close_latitude': closePos.latitude,
+            'close_longitude': closePos.longitude,
+            'close_accuracy': closePos.accuracy,
+          },
           'store_name': updated.storeName,
           'manager_name': updated.managerName,
           'phone': updated.phone,
@@ -1305,8 +1416,8 @@ class StoreVisitsController extends GetxController {
             showDuration: 2,
           );
         } else {
-          final errorMsg = res.body?['message'] ?? 'حدث خطأ أثناء توثيق الزيارة في الخادم';
-          showCustomSnackBar(errorMsg.toString(), isError: true, showDuration: 4);
+          final errorMsg = resolveVisitErrorMessage(res);
+          showCustomSnackBar(errorMsg, isError: true, showDuration: 4);
         }
       }
     } catch (e) {
