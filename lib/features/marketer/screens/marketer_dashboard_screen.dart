@@ -13,7 +13,6 @@ import 'package:sixam_mart/features/marketer/widgets/marketer_header.dart';
 import 'package:sixam_mart/features/marketer/widgets/sar_currency_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sixam_mart/features/employee/screens/employee_main_screen.dart';
-import 'package:sixam_mart/features/employee/screens/employee_profile_screen.dart';
 import 'package:sixam_mart/features/employee/network/screens/add_driver_lead_screen.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_bank_transfer_sheet.dart';
@@ -91,7 +90,7 @@ class MarketerDashboardScreen extends StatelessWidget {
                     color: _primaryGreen,
                     onRefresh: c.loadDashboard,
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                      padding: EdgeInsets.fromLTRB(16, 10, 16, isRoot ? 108 : 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -141,70 +140,41 @@ class MarketerDashboardScreen extends StatelessWidget {
             ? '${user.fName ?? ''} ${user.lName ?? ''}'.trim()
             : '';
 
+        // Figma 10055:48676 — Clean right-aligned greeting + subtitle (no avatar circle, no bell).
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
           color: isDark ? const Color(0xFF121418) : Colors.white,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB),
-                  border: Border.all(
-                    color: _primaryGreen.withValues(alpha: 0.3),
-                    width: 1.5,
-                  ),
-                ),
-                child: const Center(
-                  child: Icon(
-                    IconlyLight.profile,
-                    color: _primaryGreen,
-                    size: 22,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name.isNotEmpty ? '${'welcome_greeting'.tr} $name' : 'voucher_marketer'.tr,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : _darkText,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'ready_to_start_day'.tr,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: () => Get.to(() => const EmployeeProfileScreen(isRoot: false)),
-                icon: Icon(
-                  IconlyLight.notification,
-                  size: 24,
+              Text(
+                name.isNotEmpty
+                    ? '${'welcome_greeting'.tr} $name'
+                    : 'voucher_marketer'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  height: 1.4,
                   color: isDark ? Colors.white : _darkText,
                 ),
-                splashRadius: 22,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'ready_to_start_day'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  height: 1.2,
+                  color: isDark
+                      ? const Color(0xFF9CA3AF)
+                      : const Color(0xFF555555),
+                ),
               ),
             ],
           ),
@@ -214,65 +184,62 @@ class MarketerDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildAddDriverCard(BuildContext context, bool isDark) {
+    // Figma 10055:48711 — Clean white card with subtle shadow, 38px circular green icon, single title "إضافة سائق".
     return GestureDetector(
       onTap: () => Get.to(() => const AddDriverLeadScreen()),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8),
+          color: isDark ? const Color(0xFF1C2028) : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB),
+            color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF6F5F8),
+            width: 1,
           ),
+          boxShadow: isDark
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x0A000000),
+                    offset: Offset(0, 7),
+                    blurRadius: 9.9,
+                  ),
+                ],
         ),
         child: Row(
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB),
-                borderRadius: BorderRadius.circular(12),
+                shape: BoxShape.circle,
               ),
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               child: SvgPicture.asset(
                 'assets/image/figma_freelance_marketer/truck_driver.svg',
                 colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'add_new_driver_title'.tr,
-                    style: TextStyle(
-                      fontFamily: 'Tajawal',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : _darkText,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'add_new_driver_desc'.tr,
-                    style: TextStyle(
-                      fontFamily: 'Tajawal',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                    ),
-                  ),
-                ],
+              child: Text(
+                'fm_add_driver'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                ),
               ),
             ),
-            SvgPicture.asset(
-              'assets/image/figma_freelance_marketer/arrow_left.svg',
-              width: 20,
-              height: 20,
-              colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
+            Icon(
+              Directionality.of(context) == TextDirection.rtl
+                  ? IconlyLight.arrowLeft2
+                  : IconlyLight.arrowRight2,
+              size: 20,
+              color: isDark ? Colors.white70 : _darkText,
             ),
           ],
         ),
@@ -645,64 +612,53 @@ class MarketerDashboardScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Quick Share Buttons (Messenger, Telegram, WhatsApp, Copy)
+                // Code Text (Right in RTL — matches Figma 10055:48709)
+                Text(
+                  c.code,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
+                    fontSize: 14,
+                    fontFamily: 'Tajawal',
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  ),
+                ),
+
+                // Quick Share Buttons (Left in RTL — Copy, WhatsApp, Telegram, Messenger)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Messenger — exact Figma gradient circle
+                    // Copy Button — light green rounded square
                     GestureDetector(
-                      onTap: () async {
-                        final uri = Uri.parse(
-                            'fb-messenger://share?link=${Uri.encodeComponent(c.qrLink)}');
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri,
-                              mode: LaunchMode.externalApplication);
-                        } else {
-                          Share.share(c.shareText);
-                        }
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: c.code));
+                        Get.snackbar(
+                          'success'.tr,
+                          'code_copied_success'.tr,
+                          backgroundColor: _primaryGreen,
+                          colorText: Colors.white,
+                          duration: const Duration(seconds: 2),
+                        );
                       },
                       child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: const BoxDecoration(shape: BoxShape.circle),
-                        child: SvgPicture.string(
-                          '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-                            <defs>
-                              <linearGradient id="mg" x1="50%" y1="100%" x2="50%" y2="0%">
-                                <stop offset="0%" stop-color="#E01AFF"/>
-                                <stop offset="50%" stop-color="#0078FF"/>
-                                <stop offset="100%" stop-color="#00D3FF"/>
-                              </linearGradient>
-                            </defs>
-                            <circle cx="16" cy="16" r="16" fill="url(#mg)"/>
-                            <path d="M16 7C10.925 7 7 10.69 7 15.272c0 2.747 1.37 5.196 3.516 6.817V25l3.207-1.762a9.37 9.37 0 002.277.279c5.075 0 9-3.69 9-8.272C25 10.69 21.075 7 16 7zm.892 11.127l-2.294-2.44-4.474 2.44 4.924-5.23 2.35 2.44 4.418-2.44-4.924 5.23z" fill="white"/>
-                          </svg>''',
-                          width: 32,
-                          height: 32,
+                        width: 28,
+                        height: 28,
+                        decoration: ShapeDecoration(
+                          color: const Color(0xFFEBFEEB),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Telegram — exact Figma blue circle
-                    GestureDetector(
-                      onTap: () async {
-                        final uri = Uri.parse(
-                            'https://t.me/share/url?url=${Uri.encodeComponent(c.qrLink)}&text=${Uri.encodeComponent(c.shareText)}');
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri,
-                              mode: LaunchMode.externalApplication);
-                        } else {
-                          Share.share(c.shareText);
-                        }
-                      },
-                      child: SvgPicture.string(
-                        '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-                          <circle cx="16" cy="16" r="16" fill="#29B6F6"/>
-                          <path d="M22.93 10.25l-2.654 12.52c-.2.886-.72 1.107-1.46.688l-4.03-2.97-1.947 1.875c-.215.215-.395.395-.81.395l.29-4.106 7.47-6.746c.325-.29-.07-.45-.505-.16l-9.232 5.81-3.976-1.242c-.864-.27-.882-.864.18-1.28l15.53-5.986c.72-.26 1.348.16 1.144 1.202z" fill="white"/>
-                        </svg>''',
-                        width: 32,
-                        height: 32,
+                        child: Center(
+                          child: SvgPicture.string(
+                            '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none">
+                              <rect x="7" y="7" width="9" height="10" rx="1.5" stroke="#30913F" stroke-width="1.5"/>
+                              <path d="M13 7V5.5A1.5 1.5 0 0011.5 4h-7A1.5 1.5 0 003 5.5v8A1.5 1.5 0 004.5 15H7" stroke="#30913F" stroke-width="1.5"/>
+                            </svg>''',
+                            width: 16,
+                            height: 16,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -724,60 +680,64 @@ class MarketerDashboardScreen extends StatelessWidget {
                           <circle cx="16" cy="16" r="16" fill="#25D366"/>
                           <path d="M22.5 9.5A9.48 9.48 0 0016 7a9.5 9.5 0 00-8.232 14.233L7 25l3.867-.74A9.5 9.5 0 0022.5 9.5zM16 24.1a7.9 7.9 0 01-4.027-1.103l-.29-.172-2.294.44.447-2.237-.19-.298A7.9 7.9 0 1116 24.1zm4.33-5.917c-.237-.119-1.4-.69-1.617-.768-.217-.08-.374-.119-.532.119-.158.237-.61.768-.748.926-.137.158-.275.178-.513.059-.237-.119-1.002-.37-1.907-1.178-.705-.63-1.181-1.408-1.319-1.646-.138-.237-.015-.365.104-.483.107-.106.237-.276.356-.415.119-.138.158-.237.237-.394.08-.158.04-.296-.02-.415-.059-.119-.532-1.282-.729-1.755-.192-.46-.387-.398-.532-.405l-.453-.008a.87.87 0 00-.63.296c-.217.237-.828.81-.828 1.973 0 1.163.848 2.286.966 2.444.119.158 1.668 2.548 4.042 3.573.565.244 1.005.39 1.349.498.567.18 1.083.155 1.491.094.455-.068 1.4-.572 1.597-1.124.197-.552.197-1.025.138-1.124-.059-.098-.217-.158-.453-.276z" fill="white"/>
                         </svg>''',
-                        width: 32,
-                        height: 32,
+                        width: 24,
+                        height: 24,
                       ),
                     ),
                     const SizedBox(width: 8),
 
-                    // Copy Button — light green rounded square
+                    // Telegram — exact Figma blue circle
                     GestureDetector(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: c.code));
-                        Get.snackbar(
-                          'success'.tr,
-                          'code_copied_success'.tr,
-                          backgroundColor: _primaryGreen,
-                          colorText: Colors.white,
-                          duration: const Duration(seconds: 2),
-                        );
+                      onTap: () async {
+                        final uri = Uri.parse(
+                            'https://t.me/share/url?url=${Uri.encodeComponent(c.qrLink)}&text=${Uri.encodeComponent(c.shareText)}');
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
+                        } else {
+                          Share.share(c.shareText);
+                        }
                       },
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: ShapeDecoration(
-                          color: const Color(0xFFEBFEEB),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: BorderSide(
-                                color: _primaryGreen.withValues(alpha: 0.3)),
-                          ),
-                        ),
-                        child: Center(
-                          child: SvgPicture.string(
-                            '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none">
-                              <rect x="7" y="7" width="9" height="10" rx="1.5" stroke="#30913F" stroke-width="1.5"/>
-                              <path d="M13 7V5.5A1.5 1.5 0 0011.5 4h-7A1.5 1.5 0 003 5.5v8A1.5 1.5 0 004.5 15H7" stroke="#30913F" stroke-width="1.5"/>
-                            </svg>''',
-                            width: 18,
-                            height: 18,
-                          ),
-                        ),
+                      child: SvgPicture.string(
+                        '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+                          <circle cx="16" cy="16" r="16" fill="#29B6F6"/>
+                          <path d="M22.93 10.25l-2.654 12.52c-.2.886-.72 1.107-1.46.688l-4.03-2.97-1.947 1.875c-.215.215-.395.395-.81.395l.29-4.106 7.47-6.746c.325-.29-.07-.45-.505-.16l-9.232 5.81-3.976-1.242c-.864-.27-.882-.864.18-1.28l15.53-5.986c.72-.26 1.348.16 1.144 1.202z" fill="white"/>
+                        </svg>''',
+                        width: 24,
+                        height: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Messenger — exact Figma gradient circle
+                    GestureDetector(
+                      onTap: () async {
+                        final uri = Uri.parse(
+                            'fb-messenger://share?link=${Uri.encodeComponent(c.qrLink)}');
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
+                        } else {
+                          Share.share(c.shareText);
+                        }
+                      },
+                      child: SvgPicture.string(
+                        '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+                          <defs>
+                            <linearGradient id="mg" x1="50%" y1="100%" x2="50%" y2="0%">
+                              <stop offset="0%" stop-color="#E01AFF"/>
+                              <stop offset="50%" stop-color="#0078FF"/>
+                              <stop offset="100%" stop-color="#00D3FF"/>
+                            </linearGradient>
+                          </defs>
+                          <circle cx="16" cy="16" r="16" fill="url(#mg)"/>
+                          <path d="M16 7C10.925 7 7 10.69 7 15.272c0 2.747 1.37 5.196 3.516 6.817V25l3.207-1.762a9.37 9.37 0 002.277.279c5.075 0 9-3.69 9-8.272C25 10.69 21.075 7 16 7zm.892 11.127l-2.294-2.44-4.474 2.44 4.924-5.23 2.35 2.44 4.418-2.44-4.924 5.23z" fill="white"/>
+                        </svg>''',
+                        width: 24,
+                        height: 24,
                       ),
                     ),
                   ],
-                ),
-
-                // Code Text (Right in RTL)
-                Text(
-                  c.code,
-                  style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF1A1A2E),
-                    fontSize: 14,
-                    fontFamily: 'Tajawal',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                  ),
                 ),
               ],
             ),

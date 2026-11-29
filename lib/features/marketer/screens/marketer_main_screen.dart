@@ -85,7 +85,7 @@ class _MarketerMainScreenState extends State<MarketerMainScreen> {
               index: _currentIndex,
               children: const [
                 MarketerDashboardScreen(isRoot: true),
-                FreelanceNetworkScreen(),
+                FreelanceNetworkScreen(isRoot: true),
                 MarketerWalletScreen(isRoot: true),
                 MarketerProfileScreen(isRoot: true),
               ],

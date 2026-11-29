@@ -82,174 +82,182 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
                             _buildDualEarningsCards(c, isDark),
                             const SizedBox(height: 20),
 
-                            // 3. Recent Commissions Header (Figma 10055:44810)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'recent_commissions_title'.tr,
-                                  style: TextStyle(
-                                    fontFamily: 'Tajawal',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark ? Colors.white : _darkText,
-                                  ),
+                            // 3. Recent Commissions Card (Figma 10055:44854 — header + list inside one white card)
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: isDark ? const Color(0xFF1C2028) : Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6),
                                 ),
-                                TextButton(
-                                  onPressed: () => Get.to(() => const MarketerCommissionsScreen()),
-                                  style: TextButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: Text(
-                                    'view_all'.tr,
-                                    style: const TextStyle(
-                                      fontFamily: 'Tajawal',
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: _primaryGreen,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            if (filtered.isEmpty)
-                              Container(
-                                padding: const EdgeInsets.all(40),
-                                decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF1C2028) : const Color(0xFFF9FAFB),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      IconlyLight.document,
-                                      size: 48,
-                                      color: isDark ? const Color(0xFF4B5563) : const Color(0xFFD1D5DB),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'no_transactions_yet'.tr,
-                                      style: TextStyle(
-                                        fontFamily: 'Tajawal',
-                                        fontSize: 14,
-                                        color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                                        fontWeight: FontWeight.w600,
+                                boxShadow: isDark
+                                    ? null
+                                    : const [
+                                        BoxShadow(
+                                          color: Color(0x0A000000),
+                                          blurRadius: 12,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'recent_commissions_title'.tr,
+                                        style: TextStyle(
+                                          fontFamily: 'Tajawal',
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : _darkText,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: filtered.length > 5 ? 5 : filtered.length,
-                                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final item = filtered[index];
-                                  final hasPaid = item['has_paid'] == true || item['status'] == 'paid';
-                                  final reward = double.tryParse('${item['reward'] ?? 1.0}') ?? 1.0;
-                                  final customer = (item['customer'] ?? 'customer'.tr).toString();
-                                  final title = (item['title'] ?? 'referral_commission_title'.tr).toString();
-                                  final date = (item['date'] ?? '').toString();
-                                  final time = (item['time'] ?? '').toString();
+                                      GestureDetector(
+                                        onTap: () => Get.to(() => const MarketerCommissionsScreen()),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: isDark ? const Color(0xFF252B37) : const Color(0xFFF6F5F8),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'view_all'.tr,
+                                            style: const TextStyle(
+                                              fontFamily: 'Tajawal',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: _primaryGreen,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
 
-                                  return Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: isDark ? const Color(0xFF1C2028) : Colors.white,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
+                                  if (filtered.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 28),
+                                      child: Column(
+                                        children: [
+                                          Icon(
+                                            IconlyLight.document,
+                                            size: 44,
+                                            color: isDark ? const Color(0xFF4B5563) : const Color(0xFFD1D5DB),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'no_transactions_yet'.tr,
+                                            style: TextStyle(
+                                              fontFamily: 'Tajawal',
+                                              fontSize: 14,
+                                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else
+                                    ListView.separated(
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      itemCount: filtered.length > 5 ? 5 : filtered.length,
+                                      separatorBuilder: (_, __) => Divider(
+                                        height: 16,
                                         color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6),
                                       ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 42,
-                                          height: 42,
-                                          decoration: BoxDecoration(
-                                            color: hasPaid
-                                                ? (isDark ? const Color(0xFF1E3A24) : const Color(0xFFF0FDF4))
-                                                : (isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6)),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Center(
-                                            child: Icon(
-                                              hasPaid ? IconlyLight.arrowUp : IconlyLight.timeCircle,
-                                              color: hasPaid
-                                                  ? (isDark ? const Color(0xFF4ADE80) : _primaryGreen)
-                                                  : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
-                                              size: 22,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                title,
-                                                style: TextStyle(
-                                                  fontFamily: 'Tajawal',
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: isDark ? Colors.white : _darkText,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '$customer • $date $time',
-                                                style: TextStyle(
-                                                  fontFamily: 'Tajawal',
-                                                  fontSize: 11,
-                                                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF9CA3AF),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                      itemBuilder: (context, index) {
+                                        final item = filtered[index];
+                                        final hasPaid = item['has_paid'] == true || item['status'] == 'paid';
+                                        final reward = double.tryParse('${item['reward'] ?? 1.0}') ?? 1.0;
+                                        final customer = (item['customer'] ?? 'customer'.tr).toString();
+                                        final title = (item['title'] ?? 'referral_commission_title'.tr).toString();
+                                        final date = (item['date'] ?? '').toString();
+                                        final time = (item['time'] ?? '').toString();
+
+                                        return Row(
                                           children: [
-                                            Text(
-                                              '+${reward.toStringAsFixed(2)}',
-                                              style: TextStyle(
-                                                fontFamily: 'Tajawal',
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w800,
+                                            Container(
+                                              width: 42,
+                                              height: 42,
+                                              decoration: BoxDecoration(
                                                 color: hasPaid
-                                                    ? (isDark ? const Color(0xFF4ADE80) : _primaryGreen)
-                                                    : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
+                                                    ? (isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB))
+                                                    : (isDark ? const Color(0xFF3A2E14) : const Color(0xFFFEF3C7)),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Center(
+                                                child: SvgPicture.asset(
+                                                  hasPaid
+                                                      ? 'assets/image/figma_comm_coin_green.svg'
+                                                      : 'assets/image/figma_comm_coin_amber.svg',
+                                                  width: 22,
+                                                  height: 22,
+                                                ),
                                               ),
                                             ),
-                                            const SizedBox(width: 3),
-                                            SarCurrencyWidget(
-                                              size: 12,
-                                              color: hasPaid
-                                                  ? (isDark ? const Color(0xFF4ADE80) : _primaryGreen)
-                                                  : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    title,
+                                                    style: TextStyle(
+                                                      fontFamily: 'Tajawal',
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: isDark ? Colors.white : _darkText,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    '$customer • $date $time',
+                                                    style: const TextStyle(
+                                                      fontFamily: 'Tajawal',
+                                                      fontSize: 11,
+                                                      color: Color(0xFF9CA3AF),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  '+${reward.toStringAsFixed(reward.truncateToDouble() == reward ? 0 : 2)}',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Tajawal',
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: hasPaid
+                                                        ? _primaryGreen
+                                                        : const Color(0xFFD97706),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 3),
+                                                SarCurrencyWidget(
+                                                  size: 12,
+                                                  color: hasPaid
+                                                      ? _primaryGreen
+                                                      : const Color(0xFFD97706),
+                                                ),
+                                              ],
                                             ),
                                           ],
-                                        ),
-                                      ],
+                                        );
+                                      },
                                     ),
-                                  );
-                                },
+                                ],
                               ),
-                            SizedBox(height: widget.isRoot ? 90 : 20),
+                            ),
+                            SizedBox(height: widget.isRoot ? 104 : 24),
                           ],
                         ),
                       ),
@@ -346,137 +354,10 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
           ),
           const SizedBox(height: 12),
 
-          // 3 Mini Cards Row (Bank Transfer, Pending Balance, Today's Customers)
+          // 3 Mini Cards Row (Figma 10055:44775 RTL order: Right=Today's Customers, Center=Pending Balance, Left=Bank Transfer)
           Row(
             children: [
-              // Card 1: Bank Transfer
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => MarketerBankTransferSheet.show(context),
-                  child: Container(
-                    height: 80,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    clipBehavior: Clip.antiAlias,
-                    decoration: ShapeDecoration(
-                      color: _primaryGreen,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      shadows: const [
-                        BoxShadow(
-                          color: Color(0x07000000),
-                          blurRadius: 8.90,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'bank_transfer'.tr,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontFamily: 'Tajawal',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'bank_transfer_min_desc'.tr,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 8,
-                            fontFamily: 'Tajawal',
-                            fontWeight: FontWeight.w500,
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Card 2: Pending Balance
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => MarketerPendingBalanceSheet.show(context),
-                  child: Container(
-                    height: 80,
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                    clipBehavior: Clip.antiAlias,
-                    decoration: ShapeDecoration(
-                      color: isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8),
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(
-                          width: 1,
-                          color: isDark ? const Color(0xFF2C3240) : const Color(0x1E555555),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      shadows: const [
-                        BoxShadow(
-                          color: Color(0x07000000),
-                          blurRadius: 8.90,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'pending_balance'.tr,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: isDark ? Colors.white : _darkText,
-                            fontSize: 12,
-                            fontFamily: 'Tajawal',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SarCurrencyWidget(size: 13, color: isDark ? Colors.white : _darkText),
-                            const SizedBox(width: 4),
-                            Text(
-                              c.pendingBalance.toStringAsFixed(0),
-                              style: TextStyle(
-                                color: isDark ? Colors.white : _darkText,
-                                fontSize: 18,
-                                fontFamily: 'Tajawal',
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          c.pendingBalance > 0
-                              ? '${'remaining_days'.tr} ${c.pendingDays} ${'days'.tr}'
-                              : 'no_pending_balance'.tr,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF555555),
-                            fontSize: 9,
-                            fontFamily: 'Tajawal',
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Card 3: Today's Customers
+              // Card 1 (Right in RTL): Today's Customers
               Expanded(
                 child: Container(
                   height: 80,
@@ -527,6 +408,133 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+
+              // Card 2 (Center): Pending Balance
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => MarketerPendingBalanceSheet.show(context),
+                  child: Container(
+                    height: 80,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: ShapeDecoration(
+                      color: isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8),
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                          width: 1,
+                          color: isDark ? const Color(0xFF2C3240) : const Color(0x1E555555),
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      shadows: const [
+                        BoxShadow(
+                          color: Color(0x07000000),
+                          blurRadius: 8.90,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'pending_balance'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: isDark ? Colors.white : _darkText,
+                            fontSize: 12,
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              c.pendingBalance.toStringAsFixed(0),
+                              style: TextStyle(
+                                color: isDark ? Colors.white : _darkText,
+                                fontSize: 18,
+                                fontFamily: 'Tajawal',
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            SarCurrencyWidget(size: 13, color: isDark ? Colors.white : _darkText),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          c.pendingBalance > 0
+                              ? '${'remaining_days'.tr} ${c.pendingDays} ${'days'.tr}'
+                              : 'no_pending_balance'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF555555),
+                            fontSize: 9,
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+
+              // Card 3 (Left in RTL): Bank Transfer (Green CTA card)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => MarketerBankTransferSheet.show(context),
+                  child: Container(
+                    height: 80,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: ShapeDecoration(
+                      color: _primaryGreen,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shadows: const [
+                        BoxShadow(
+                          color: Color(0x07000000),
+                          blurRadius: 8.90,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'bank_transfer'.tr,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'bank_transfer_min_desc'.tr,
+                          textAlign: TextAlign.center,
+                          maxLines: 3,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w500,
+                            height: 1.25,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ],
@@ -534,165 +542,258 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
     );
   }
 
-  // ---------------------------------------------------- 2. Dual Earnings Cards (Figma 10055:44780 & 10055:44795)
+  // ---------------------------------------------------- 2. Dual Earnings Cards (Figma 10055:44799 — centered vertical layout)
   Widget _buildDualEarningsCards(MarketerController c, bool isDark) {
-    return Row(
-      children: [
-        // Direct Earnings Card (Right in RTL)
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF162D1D) : const Color(0xFFFAFFFA),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark ? const Color(0xFF2C3240) : const Color(0x7030913F),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    SvgPicture.asset(
-                      'assets/image/figma_freelance_marketer/wallet_direct_icon.svg',
-                      width: 22,
-                      height: 22,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'direct_earnings_title'.tr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : _darkText,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Direct Earnings Card (Right in RTL)
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF162D1D) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF2C3240) : const Color(0x5530913F),
+                ),
+                boxShadow: isDark
+                    ? null
+                    : const [
+                        BoxShadow(
+                          color: Color(0x0A000000),
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
                         ),
+                      ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: SvgPicture.asset(
+                        'assets/image/figma_freelance_marketer/wallet_direct_icon.svg',
+                        width: 22,
+                        height: 22,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const SarCurrencyWidget(size: 14, color: _primaryGreen),
-                    const SizedBox(width: 4),
-                    Text(
-                      c.directEarnings.toStringAsFixed(2),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'direct_earnings_title'.tr,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF4B5563),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        c.directRate.toStringAsFixed(2),
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white70 : _darkText,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      SarCurrencyWidget(size: 9, color: isDark ? Colors.white70 : _darkText),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          'fm_direct_rate_desc'.tr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 10,
+                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        c.directEarnings.toStringAsFixed(
+                            c.directEarnings.truncateToDouble() == c.directEarnings ? 0 : 2),
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: _primaryGreen,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const SarCurrencyWidget(size: 16, color: _primaryGreen),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${c.directCustomersCount} ${'customer'.tr}',
                       style: const TextStyle(
                         fontFamily: 'Tajawal',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                         color: _primaryGreen,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${c.directRate.toStringAsFixed(2)} ${'sar_per_customer'.tr}',
-                  style: TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFF4ADE80) : _primaryGreen,
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${c.directCustomersCount} ${'direct_customers_label'.tr}',
-                  style: TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 10,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-
-        // Team Earnings Card (Left in RTL)
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF221A35) : const Color(0xFFF9F5FF),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark ? const Color(0xFF2C3240) : const Color(0x708B5CF6),
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    SvgPicture.asset(
-                      'assets/image/figma_freelance_marketer/wallet_team_icon.svg',
-                      width: 22,
-                      height: 22,
+          ),
+          const SizedBox(width: 10),
+
+          // Team Earnings Card (Left in RTL)
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF221A35) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF2C3240) : const Color(0x558B5CF6),
+                ),
+                boxShadow: isDark
+                    ? null
+                    : const [
+                        BoxShadow(
+                          color: Color(0x0A000000),
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2E1F4D) : const Color(0xFFF3E8FF),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'team_earnings_title'.tr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    child: Center(
+                      child: SvgPicture.asset(
+                        'assets/image/figma_freelance_marketer/wallet_team_icon.svg',
+                        width: 22,
+                        height: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'team_earnings_title'.tr,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF4B5563),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        c.teamRate.toStringAsFixed(2),
                         style: TextStyle(
                           fontFamily: 'Tajawal',
-                          fontSize: 13,
+                          fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : _darkText,
+                          color: isDark ? Colors.white70 : _darkText,
                         ),
                       ),
+                      const SizedBox(width: 2),
+                      SarCurrencyWidget(size: 9, color: isDark ? Colors.white70 : _darkText),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          'fm_team_rate_desc'.tr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 10,
+                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        c.teamEarnings.toStringAsFixed(
+                            c.teamEarnings.truncateToDouble() == c.teamEarnings ? 0 : 2),
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF7C3AED),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const SarCurrencyWidget(size: 16, color: Color(0xFF7C3AED)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2E1F4D) : const Color(0xFFF3E8FF),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const SarCurrencyWidget(size: 14, color: Color(0xFF8B5CF6)),
-                    const SizedBox(width: 4),
-                    Text(
-                      c.teamEarnings.toStringAsFixed(2),
+                    child: Text(
+                      '${c.teamCustomersCount} ${'customer'.tr}',
                       style: const TextStyle(
                         fontFamily: 'Tajawal',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF8B5CF6),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF7C3AED),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${c.teamRate.toStringAsFixed(2)} ${'sar_per_customer'.tr}',
-                  style: const TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF8B5CF6),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${c.teamCustomersCount} ${'team_customers_label'.tr}',
-                  style: TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 10,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_iconly/flutter_iconly.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -111,7 +112,7 @@ class _FreelanceNetworkScreenState extends State<FreelanceNetworkScreen> {
     );
   }
 
-  // ---------------------------------------------------- 1. Top 3 Decorative Stat Cards
+  // ---------------------------------------------------- 1. Top 3 Decorative Stat Cards (Figma 10055:45565 — exact 127px + wavy blob SVGs)
   Widget _buildTopThreeCards(
     NetworkOverviewModel? overview,
     bool isDark,
@@ -125,163 +126,169 @@ class _FreelanceNetworkScreenState extends State<FreelanceNetworkScreen> {
 
     return Row(
       children: [
-        // Card 1: أخصائي تسويق (Right in RTL)
+        // Card 1: أخصائي تسويق (Right in RTL — #D1FDEF + teal wavy blobs)
         Expanded(
-          child: Container(
-            height: 92,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF16362C) : const Color(0xFFD1FDEF),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/image/figma_freelance_marketer/registration_user.svg',
-                      width: 22,
-                      height: 22,
-                    ),
-                    Text(
-                      '$growthCount',
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
-                      ),
-                    ),
-                  ],
-                ),
-                Text(
-                  'growth_specialist_badge'.tr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF065F46),
-                  ),
-                ),
-              ],
-            ),
+          child: _buildBlobStatCard(
+            title: 'growth_specialist_badge'.tr,
+            count: '$growthCount',
+            bgColor: isDark ? const Color(0xFF133A32) : const Color(0xFFD1FDEF),
+            blobAsset: 'assets/image/figma_freelance_marketer/net_blob_teal.svg',
+            textColor: isDark ? Colors.white : _darkText,
+            isDark: isDark,
+            onTap: () => Get.to(() => const MarketersListScreen()),
           ),
         ),
         const SizedBox(width: 8),
 
-        // Card 2: مسوق (Middle in RTL)
+        // Card 2: مسوق (Middle in RTL — #EBFEEB + green wavy blobs)
         Expanded(
-          child: Container(
-            height: 92,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF162D1D) : const Color(0xFFEBFEEB),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/image/figma_freelance_marketer/nav_people_bold.svg',
-                      width: 22,
-                      height: 22,
-                    ),
-                    Text(
-                      '$marketerCount',
-                      style: const TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: _primaryGreen,
-                      ),
-                    ),
-                  ],
-                ),
-                Text(
-                  'voucher_marketer'.tr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF166534),
-                  ),
-                ),
-              ],
-            ),
+          child: _buildBlobStatCard(
+            title: 'fm_marketer_short'.tr,
+            count: '$marketerCount',
+            bgColor: isDark ? const Color(0xFF16351F) : const Color(0xFFEBFEEB),
+            blobAsset: 'assets/image/figma_freelance_marketer/net_blob_green.svg',
+            textColor: isDark ? Colors.white : _darkText,
+            isDark: isDark,
+            onTap: () => Get.to(() => const MarketersListScreen()),
           ),
         ),
         const SizedBox(width: 8),
 
-        // Card 3: السائقين (Left in RTL) -> Navigates to drivers list
+        // Card 3: السائقين (Left in RTL — #EFE6FF + purple wavy blobs)
         Expanded(
-          child: GestureDetector(
+          child: _buildBlobStatCard(
+            title: 'drivers_label'.tr,
+            count: '$driverCount',
+            bgColor: isDark ? const Color(0xFF281D42) : const Color(0xFFEFE6FF),
+            blobAsset: 'assets/image/figma_freelance_marketer/net_blob_purple.svg',
+            textColor: isDark ? Colors.white : _darkText,
+            isDark: isDark,
             onTap: () => Get.to(() => const MarketerDriversListScreen()),
-            child: Container(
-              height: 92,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF261B3D) : const Color(0xFFEFE6FF),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      SvgPicture.asset(
-                        'assets/image/figma_freelance_marketer/truck_driver.svg',
-                        width: 22,
-                        height: 22,
-                      ),
-                      Text(
-                        '$driverCount',
-                        style: const TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF8B5CF6),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'drivers_label'.tr,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : const Color(0xFF6B21A8),
-                        ),
-                      ),
-                      const Icon(IconlyLight.arrowLeft2, size: 12, color: Color(0xFF8B5CF6)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ],
     );
   }
 
-  // ---------------------------------------------------- 2. Ring Progress Cards
+  Widget _buildBlobStatCard({
+    required String title,
+    required String count,
+    required Color bgColor,
+    required String blobAsset,
+    required Color textColor,
+    required bool isDark,
+    VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 127,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: isDark
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x08000000),
+                    offset: Offset(0, 4),
+                    blurRadius: 8.9,
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Stack(
+            children: [
+              // Bottom-right organic blob (Figma 75.34deg)
+              Positioned(
+                left: 14,
+                top: 72,
+                child: Opacity(
+                  opacity: isDark ? 0.25 : 1.0,
+                  child: Transform.rotate(
+                    angle: 75.34 * math.pi / 180,
+                    child: SvgPicture.asset(blobAsset, width: 88, height: 106),
+                  ),
+                ),
+              ),
+              // Top-left organic blob (Figma -118deg)
+              Positioned(
+                left: -58,
+                top: -62,
+                child: Opacity(
+                  opacity: isDark ? 0.25 : 1.0,
+                  child: Transform.rotate(
+                    angle: -118 * math.pi / 180,
+                    child: SvgPicture.asset(blobAsset, width: 88, height: 106),
+                  ),
+                ),
+              ),
+              // Bottom-left small organic blob
+              Positioned(
+                left: -18,
+                top: 84,
+                child: Opacity(
+                  opacity: isDark ? 0.25 : 1.0,
+                  child: Transform.rotate(
+                    angle: -174 * math.pi / 180,
+                    child: SvgPicture.asset(blobAsset, width: 38, height: 45),
+                  ),
+                ),
+              ),
+              // Top-right small organic blob
+              Positioned(
+                right: -14,
+                top: -14,
+                child: Opacity(
+                  opacity: isDark ? 0.25 : 1.0,
+                  child: Transform.rotate(
+                    angle: -15 * math.pi / 180,
+                    child: SvgPicture.asset(blobAsset, width: 38, height: 45),
+                  ),
+                ),
+              ),
+              // Centered Title + Count
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: textColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        count,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------- 2. Full-Width Stacked Ring Cards (Figma 10055:45590 & 45598)
   Widget _buildRingCards(
     NetworkOverviewModel? overview,
     bool isDark,
@@ -294,142 +301,157 @@ class _FreelanceNetworkScreenState extends State<FreelanceNetworkScreen> {
     final activePct = total > 0 ? (active / total).clamp(0.0, 1.0) : 0.0;
     final todayCust = overview?.todayNetworkCustomers ?? 0;
 
-    return Row(
+    return Column(
       children: [
-        // Ring 1: المسوقون النشطون
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB)),
+        // Card 1: المسوقون النشطون (Figma 10055:45590 — height 68, radius 8)
+        Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isDark ? const Color(0xFF2C3240) : const Color(0x66C6C8CE),
             ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: activePct > 0 ? activePct : 0.05,
-                        strokeWidth: 4,
-                        backgroundColor: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB),
-                        valueColor: const AlwaysStoppedAnimation<Color>(_primaryGreen),
+            boxShadow: isDark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0A000000),
+                      blurRadius: 9.9,
+                      offset: Offset(0, 7),
+                    ),
+                  ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'active_marketers_stat'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textDark,
                       ),
-                      Center(
-                        child: Text(
-                          '${(activePct * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontFamily: 'Tajawal',
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: textDark,
-                          ),
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'fm_active_marketers_subtitle'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 11,
+                        color: isDark ? textSub : const Color(0xFF555555),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'active_marketers_stat'.tr,
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 50,
+                height: 50,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: activePct,
+                      strokeWidth: 4,
+                      backgroundColor: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB),
+                      valueColor: const AlwaysStoppedAnimation<Color>(_primaryGreen),
+                    ),
+                    Center(
+                      child: Text(
+                        '$active',
                         style: TextStyle(
                           fontFamily: 'Tajawal',
-                          fontSize: 12,
+                          fontSize: 18,
                           fontWeight: FontWeight.w700,
                           color: textDark,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$active / $total',
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 11,
-                          color: textSub,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(height: 16),
 
-        // Ring 2: عملاء اليوم
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB)),
+        // Card 2: عملاء اليوم (Figma 10055:45598 — height 68, radius 8)
+        Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isDark ? const Color(0xFF2C3240) : const Color(0x66C6C8CE),
             ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: (todayCust / 50).clamp(0.05, 1.0),
-                        strokeWidth: 4,
-                        backgroundColor: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB),
-                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF8B5CF6)),
+            boxShadow: isDark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0A000000),
+                      blurRadius: 9.9,
+                      offset: Offset(0, 7),
+                    ),
+                  ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'today_customers'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textDark,
                       ),
-                      Center(
-                        child: Text(
-                          '$todayCust',
-                          style: TextStyle(
-                            fontFamily: 'Tajawal',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: textDark,
-                          ),
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'fm_today_customers_subtitle'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 11,
+                        color: isDark ? textSub : const Color(0xFF555555),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF2E1F4D) : const Color(0xFFEFE6FF),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    '$todayCust',
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : _darkText,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'today_customers'.tr,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'customer'.tr,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 11,
-                          color: textSub,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -452,41 +474,64 @@ class _FreelanceNetworkScreenState extends State<FreelanceNetworkScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
+        borderRadius: BorderRadius.circular(20),
+        border: isDark ? Border.all(color: borderColor) : null,
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0F000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'marketers_needing_followup'.tr,
-                style: TextStyle(
-                  fontFamily: 'Tajawal',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: textDark,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'marketers_needing_followup'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'fm_idle_subtitle'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 12,
+                        color: isDark ? textSub : const Color(0xFF555555),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (idleMarketers.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF3B1D1D) : const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${idleMarketers.length}',
-                    style: const TextStyle(
-                      fontFamily: 'Tajawal',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFDC2626),
-                    ),
+              GestureDetector(
+                onTap: () => Get.to(() => const MarketersListScreen()),
+                child: Text(
+                  'view_all'.tr,
+                  style: const TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: _primaryGreen,
+                    decoration: TextDecoration.underline,
+                    decorationColor: _primaryGreen,
                   ),
                 ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -578,20 +623,22 @@ class _FreelanceNetworkScreenState extends State<FreelanceNetworkScreen> {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            height: 44,
-            child: OutlinedButton(
+            height: 46,
+            child: ElevatedButton(
               onPressed: () => Get.to(() => const MarketersListScreen()),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: _primaryGreen),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: Text(
                 'view_all_marketers'.tr,
                 style: const TextStyle(
                   fontFamily: 'Tajawal',
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: _primaryGreen,
+                  color: Colors.white,
                 ),
               ),
             ),

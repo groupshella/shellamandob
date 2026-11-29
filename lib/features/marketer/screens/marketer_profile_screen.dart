@@ -79,22 +79,21 @@ class MarketerProfileScreen extends StatelessWidget {
                   final name = user != null
                       ? '${user.fName ?? ''} ${user.lName ?? ''}'.trim()
                       : '';
-                  final phone = user?.phone ?? '';
 
                   return Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1C2028) : Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                          color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                      boxShadow: isDark
+                          ? null
+                          : const [
+                              BoxShadow(
+                                color: Color(0x0A000000),
+                                blurRadius: 8,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                     ),
                     child: Row(
                       children: [
@@ -102,16 +101,14 @@ class MarketerProfileScreen extends StatelessWidget {
                           width: 52,
                           height: 52,
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E3A24) : const Color(0xFFEBFEEB),
+                            color: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
                             shape: BoxShape.circle,
-                            border: Border.all(color: _primaryGreen.withValues(alpha: 0.4), width: 1.5),
                           ),
                           child: Center(
-                            child: SvgPicture.asset(
-                              'assets/image/figma_freelance_marketer/pf_setting.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
+                            child: Icon(
+                              Icons.person_rounded,
+                              size: 30,
+                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
                             ),
                           ),
                         ),
@@ -129,22 +126,30 @@ class MarketerProfileScreen extends StatelessWidget {
                                   color: isDark ? Colors.white : _darkText,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                phone.isNotEmpty ? phone : 'account_settings_label'.tr,
-                                style: TextStyle(
-                                  fontFamily: 'Tajawal',
-                                  fontSize: 12,
-                                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                                ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SvgPicture.asset(
+                                    'assets/image/figma_freelance_marketer/pf_setting.svg',
+                                    width: 18,
+                                    height: 18,
+                                    colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'account_settings_label'.tr,
+                                    style: TextStyle(
+                                      fontFamily: 'Tajawal',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark ? Colors.white70 : _darkText,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ),
-                        Icon(
-                          locCtrl.isLtr ? IconlyLight.arrowRight2 : IconlyLight.arrowLeft2,
-                          size: 18,
-                          color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF9CA3AF),
                         ),
                       ],
                     ),
@@ -201,31 +206,24 @@ class MarketerProfileScreen extends StatelessWidget {
                     Divider(height: 1, indent: 54, color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6)),
                     _buildFigmaSettingsTile(
                       svgAsset: 'assets/image/figma_freelance_marketer/pf_language_square.svg',
-                      title: 'app_language'.tr,
+                      title: 'fm_language_short'.tr,
                       trailingText: _getLanguageName(locCtrl.locale.languageCode),
                       isDark: isDark,
                       onTap: () => Get.to(() => const LanguageSelectScreen()),
                     ),
                     Divider(height: 1, indent: 54, color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6)),
-                    // Dark Mode Reactive Switch Tile
+                    // Dark Mode Reactive Pill Toggle (Figma 10055:45426)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       child: Row(
                         children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Center(
-                              child: SvgPicture.asset(
-                                'assets/image/figma_freelance_marketer/pf_devices.svg',
-                                width: 20,
-                                height: 20,
-                                colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
-                              ),
+                          SvgPicture.asset(
+                            'assets/image/figma_freelance_marketer/pf_devices.svg',
+                            width: 22,
+                            height: 22,
+                            colorFilter: ColorFilter.mode(
+                              isDark ? Colors.white70 : _darkText,
+                              BlendMode.srcIn,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -234,18 +232,38 @@ class MarketerProfileScreen extends StatelessWidget {
                               'dark_mode_setting'.tr,
                               style: TextStyle(
                                 fontFamily: 'Tajawal',
-                                fontSize: 14,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w600,
                                 color: isDark ? Colors.white : _darkText,
                               ),
                             ),
                           ),
-                          Switch(
-                            value: isDark,
-                            activeThumbColor: _primaryGreen,
-                            onChanged: (val) {
-                              themeCtrl.toggleTheme();
-                            },
+                          GestureDetector(
+                            onTap: () => themeCtrl.toggleTheme(),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: 50,
+                              height: 26,
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              decoration: BoxDecoration(
+                                color: isDark ? _primaryGreen : const Color(0xFFD1D5DB),
+                                borderRadius: BorderRadius.circular(32),
+                              ),
+                              child: AnimatedAlign(
+                                duration: const Duration(milliseconds: 180),
+                                alignment: isDark
+                                    ? AlignmentDirectional.centerEnd
+                                    : AlignmentDirectional.centerStart,
+                                child: Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -260,14 +278,12 @@ class MarketerProfileScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1C2028) : Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                      color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB)),
                 ),
                 child: Column(
                   children: [
                     _buildFigmaSettingsTile(
                       svgAsset: 'assets/image/figma_freelance_marketer/pf_headset_help.svg',
-                      title: 'marketer_support_desk'.tr,
+                      title: 'fm_support_title'.tr,
                       isDark: isDark,
                       onTap: () => _openWhatsAppSupport(),
                     ),
@@ -281,7 +297,7 @@ class MarketerProfileScreen extends StatelessWidget {
                     Divider(height: 1, indent: 54, color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6)),
                     _buildFigmaSettingsTile(
                       svgAsset: 'assets/image/figma_freelance_marketer/pf_folder.svg',
-                      title: 'commission_terms_policy'.tr,
+                      title: 'fm_terms_title'.tr,
                       isDark: isDark,
                       onTap: () => _showTermsDialog(context, isDark),
                     ),
@@ -295,45 +311,31 @@ class MarketerProfileScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1C2028) : Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                      color: isDark ? const Color(0xFF2C3240) : const Color(0xFFE5E7EB)),
                 ),
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF3B1D1D) : const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        'assets/image/figma_freelance_marketer/pf_logout.svg',
-                        width: 20,
-                        height: 20,
-                        colorFilter: const ColorFilter.mode(Color(0xFFDC2626), BlendMode.srcIn),
-                      ),
+                  leading: SvgPicture.asset(
+                    'assets/image/figma_freelance_marketer/pf_logout.svg',
+                    width: 22,
+                    height: 22,
+                    colorFilter: ColorFilter.mode(
+                      isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
+                      BlendMode.srcIn,
                     ),
                   ),
                   title: Text(
                     'sign_out'.tr,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Tajawal',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFDC2626),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
                     ),
-                  ),
-                  trailing: Icon(
-                    locCtrl.isLtr ? IconlyLight.arrowRight2 : IconlyLight.arrowLeft2,
-                    size: 16,
-                    color: const Color(0xFFDC2626),
                   ),
                   onTap: () => _showLogoutConfirmDialog(context, isDark),
                 ),
               ),
-              SizedBox(height: isRoot ? 90 : 20),
+              SizedBox(height: isRoot ? 104 : 20),
             ],
           ),
         ),
@@ -357,20 +359,13 @@ class MarketerProfileScreen extends StatelessWidget {
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       onTap: onTap,
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Center(
-          child: SvgPicture.asset(
-            svgAsset,
-            width: 20,
-            height: 20,
-            colorFilter: const ColorFilter.mode(_primaryGreen, BlendMode.srcIn),
-          ),
+      leading: SvgPicture.asset(
+        svgAsset,
+        width: 22,
+        height: 22,
+        colorFilter: ColorFilter.mode(
+          isDark ? Colors.white70 : _darkText,
+          BlendMode.srcIn,
         ),
       ),
       title: Text(
