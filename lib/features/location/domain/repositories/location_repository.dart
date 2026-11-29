@@ -97,7 +97,8 @@ class LocationRepository implements LocationRepositoryInterface {
       final Response response = await apiClient.getData(
           '${AppConstants.geocodeUri}?lat=${latLng.latitude}&lng=${latLng.longitude}',
           handleError: false);
-      String address = 'Unknown Location Found';
+      String fallbackAddress = 'selected_map_location'.tr;
+      String address = fallbackAddress;
 
       // Add null safety and proper response validation
       if (response.statusCode == 200 && response.body != null) {
@@ -115,7 +116,7 @@ class LocationRepository implements LocationRepositoryInterface {
               if (results.isNotEmpty && results[0] is Map) {
                 final Map firstResult = results[0] as Map;
                 address = firstResult['formatted_address']?.toString() ??
-                    'Unknown Location Found';
+                    fallbackAddress;
               }
             }
           }
@@ -126,12 +127,8 @@ class LocationRepository implements LocationRepositoryInterface {
             if (results.isNotEmpty && results[0] is Map) {
               final Map firstResult = results[0] as Map;
               address = firstResult['formatted_address']?.toString() ??
-                  'Unknown Location Found';
+                  fallbackAddress;
             }
-          }
-          // Check for error messages
-          else if (responseBody.containsKey('error_message')) {
-            address = 'Error: ${responseBody['error_message']}';
           }
         }
 
@@ -142,22 +139,13 @@ class LocationRepository implements LocationRepositoryInterface {
             '\x1B[32m  getAddressFromGeocode /////////////   $address  \x1B[0m');
       } else {
         // 🔥 UX FIX: Don't show error for geocoding failures
-        // Geocoding is just address lookup - not critical location failure
-        // The location itself might be valid even if geocoding fails
-        // User can still proceed and choose location manually from map
         debugPrint('⚠️ getAddressFromGeocode: Geocoding API returned error - using fallback address');
-        debugPrint('   → This is not a critical failure - user can still choose location from map');
-        // No error snackbar - geocoding is optional, location selection is not blocked
       }
 
       return address;
     } catch (e) {
       debugPrint('\x1B[31m  getAddressFromGeocode Error: $e  \x1B[0m');
-      // 🔥 FIX: Don't show error snackbar here - let caller handle it
-      // This is just geocoding (address lookup), not critical location failure
-      // The location itself might be valid even if geocoding fails
-      debugPrint('⚠️ getAddressFromGeocode: Geocoding failed, returning fallback address');
-      return 'Unknown Location Found';
+      return 'selected_map_location'.tr;
     }
   }
 

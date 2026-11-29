@@ -300,7 +300,22 @@ class ShiftStatusCardWidget extends StatelessWidget {
                         child: TextButton(
                           onPressed: controller.isLoading
                               ? null
-                              : (onEndShift ?? () => controller.endShift()),
+                              : () {
+                                  const int targetSeconds = 8 * 3600;
+                                  final int workedSeconds = model.actualWorkSeconds;
+                                  if (workedSeconds < targetSeconds) {
+                                    final int remMinutes = ((targetSeconds - workedSeconds) / 60).ceil();
+                                    _showShortfallEndShiftDialog(
+                                      context,
+                                      workedText: model.workedTimeText,
+                                      remainingMinutes: remMinutes,
+                                      isDark: dark,
+                                      onConfirm: () => (onEndShift ?? () => controller.endShift())(),
+                                    );
+                                  } else {
+                                    (onEndShift ?? () => controller.endShift())();
+                                  }
+                                },
                           style: TextButton.styleFrom(
                             backgroundColor:
                                 dark ? const Color(0xFF252B37) : const Color(0xFFF5F6F7),
@@ -399,6 +414,68 @@ class ShiftStatusCardWidget extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: dotColor,
+      ),
+    );
+  }
+
+  void _showShortfallEndShiftDialog(
+    BuildContext context, {
+    required String workedText,
+    required int remainingMinutes,
+    required bool isDark,
+    required VoidCallback onConfirm,
+  }) {
+    final bg = isDark ? const Color(0xFF1C2028) : Colors.white;
+    final titleColor = isDark ? Colors.white : const Color(0xFF111827);
+    final bodyColor = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563);
+
+    showDialog(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        backgroundColor: bg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 24),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'shortfall_end_shift_title'.tr,
+                style: TextStyle(fontFamily: 'Tajawal', fontSize: 15.5, fontWeight: FontWeight.w700, color: titleColor),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'shortfall_end_shift_desc'.trParams({
+            'worked': workedText,
+            'remaining': '$remainingMinutes',
+          }),
+          style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, height: 1.55, color: bodyColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx),
+            child: Text(
+              'continue_working'.tr,
+              style: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: _primaryGreen),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dlgCtx);
+              onConfirm();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text(
+              'confirm_end_shift_anyway'.tr,
+              style: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:sixam_mart/core/widgets/skeleton_loading_widgets.dart';
 import 'package:sixam_mart/features/employee/controllers/monthly_earnings_controller.dart';
 import 'package:sixam_mart/features/employee/models/monthly_earnings_model.dart';
 import 'monthly_scorecard_screen.dart';
+import 'calculation_method_screen.dart';
 import 'transactions_history_screen.dart';
 import 'package:sixam_mart/features/marketer/widgets/sar_currency_widget.dart';
 
@@ -198,6 +199,127 @@ class _GrowthSpecialistEarningsScreenState extends State<GrowthSpecialistEarning
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // G15: Calculation Method Navigation Card
+                  InkWell(
+                    onTap: () => Get.to(() => const CalculationMethodScreen()),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: _primaryGreen.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.calculate_outlined, color: _primaryGreen, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'calc_method_title'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_left_rounded, color: subTextColor, size: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // G11: Attendance Deductions & Shortfalls Summary Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF281B1E) : const Color(0xFFFEF3F2),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF5C262B) : const Color(0xFFFECDCA),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.receipt_long_rounded, color: Color(0xFFB42318), size: 18),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'deductions_and_shortfalls_title'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  data.deductionsSummary.deductionsTotal.toStringAsFixed(2),
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                SarCurrencyWidget(
+                                  size: 13,
+                                  color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${'shortfall_hours_label'.tr}: ${data.deductionsSummary.shortfallHours.toStringAsFixed(1)} ${'hours_unit'.tr}',
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 12,
+                                  color: subTextColor,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${'deduction_days_label'.tr}: ${data.deductionsSummary.deductionDays} ${'days_unit'.tr}',
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                color: subTextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),

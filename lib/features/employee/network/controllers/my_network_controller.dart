@@ -120,4 +120,48 @@ class MyNetworkController extends GetxController implements GetxService {
       update();
     }
   }
+
+  /// G02: POST /api/v1/customer/marketer/network/convert-contact
+  Future<bool> convertContactToMarketer({
+    required String name,
+    required String phone,
+    String role = 'cashier',
+    int? storeId,
+    String? storeName,
+  }) async {
+    _isScheduling = true;
+    update();
+    try {
+      final response = await apiClient.postData(
+        AppConstants.marketerConvertContactUri,
+        {
+          'name': name,
+          'phone': phone,
+          'role': role,
+          if (storeId != null) 'store_id': storeId,
+          if (storeName != null && storeName.isNotEmpty) 'store_name': storeName,
+        },
+        handleError: false,
+      );
+      if (response.statusCode == 200 && response.body is Map && response.body['status'] == 'success') {
+        showCustomSnackBar(
+          response.body['message']?.toString() ?? 'convert_to_marketer_success'.tr,
+          isError: false,
+        );
+        await fetchNetworkData();
+        return true;
+      } else {
+        final msg = (response.body is Map ? response.body['message']?.toString() : null) ??
+            'convert_to_marketer_failed'.tr;
+        showCustomSnackBar(msg, isError: true);
+        return false;
+      }
+    } catch (_) {
+      showCustomSnackBar('error_occurred'.tr, isError: true);
+      return false;
+    } finally {
+      _isScheduling = false;
+      update();
+    }
+  }
 }

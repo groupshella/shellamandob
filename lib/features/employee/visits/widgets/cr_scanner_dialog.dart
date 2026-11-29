@@ -40,34 +40,6 @@ class _CrScannerDialogState extends State<CrScannerDialog> {
     super.dispose();
   }
 
-  void _simulateDemoScan([String demoCr = '1010892741']) async {
-    setState(() {
-      _isProcessing = true;
-      _statusMessage = 'ocr_analyzing_doc'.tr;
-    });
-
-    await Future.delayed(const Duration(milliseconds: 600));
-
-    if (!mounted) return;
-    setState(() {
-      _manualConfirmController.text = demoCr;
-      _isProcessing = false;
-      _isSuccess = true;
-      _statusMessage = 'ocr_extracted_success'.tr;
-    });
-
-    widget.onCrDetected(demoCr);
-    if (Get.isRegistered<StoreVisitsController>()) {
-      Get.find<StoreVisitsController>().verifyCommercialRegister(demoCr);
-    }
-
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (mounted) {
-      Navigator.pop(context);
-      showCustomSnackBar('cr_extracted_and_filled_auto'.trParams({'cr': demoCr}), isError: false);
-    }
-  }
-
   Future<void> _pickAndScan(ImageSource source) async {
     try {
       final XFile? image = await _picker.pickImage(
@@ -282,38 +254,6 @@ class _CrScannerDialogState extends State<CrScannerDialog> {
                     ),
                   ),
                 ],
-              ),
-
-              const SizedBox(height: 10),
-
-              // Quick Test Sample Simulation for Emulators / Dev
-              InkWell(
-                onTap: _isProcessing ? null : () => _simulateDemoScan('1010892741'),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: _primaryGreen.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: _primaryGreen.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.flash_on_rounded, size: 16, color: _primaryGreen),
-                      const SizedBox(width: 6),
-                      Text(
-                        'scan_demo_cr_model'.tr,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
 
               if (_statusMessage != null) ...[

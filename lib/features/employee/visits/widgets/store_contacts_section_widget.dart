@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_contact_model.dart';
 import '../models/store_visit_model.dart';
+import '../../network/controllers/my_network_controller.dart';
 
 class StoreContactsSectionWidget extends StatelessWidget {
   final StoreVisitsController controller;
@@ -53,7 +54,10 @@ class StoreContactsSectionWidget extends StatelessWidget {
         return 'UR';
       case 'bn':
         return 'BN';
+      case 'hi':
+        return 'HI';
       case 'tl':
+        // Historical Tagalog record compatibility (preserved without silent migration)
         return 'TL';
       default:
         return lang.toUpperCase();
@@ -210,11 +214,86 @@ class StoreContactsSectionWidget extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _confirmConvertToMarketer(context, contact);
+                  },
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18, color: _primaryGreen),
+                  label: Text(
+                    'convert_to_marketer_btn'.tr,
+                    style: const TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: _primaryGreen,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: _primaryGreen),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
             ],
           ),
         );
       },
+    );
+  }
+
+  void _confirmConvertToMarketer(BuildContext context, StoreContactModel contact) {
+    final cardBg = isDark ? const Color(0xFF1C2028) : Colors.white;
+    final darkText = isDark ? Colors.white : const Color(0xFF111827);
+    final subText = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
+
+    showDialog(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        backgroundColor: cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'convert_to_marketer_confirm_title'.tr,
+          style: TextStyle(fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700, color: darkText),
+        ),
+        content: Text(
+          'convert_to_marketer_confirm_desc'.trParams({
+            'name': contact.name,
+            'phone': contact.phone,
+          }),
+          style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, height: 1.5, color: subText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx),
+            child: Text('cancel_action'.tr, style: TextStyle(fontFamily: 'Tajawal', color: subText)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dlgCtx);
+              if (Get.isRegistered<MyNetworkController>()) {
+                await Get.find<MyNetworkController>().convertContactToMarketer(
+                  name: contact.name,
+                  phone: contact.phone,
+                  role: contact.role,
+                  storeId: visit.storeId,
+                  storeName: visit.storeName,
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryGreen,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text('confirm_action'.tr, style: const TextStyle(fontFamily: 'Tajawal', color: Colors.white)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -236,12 +315,12 @@ class StoreContactsSectionWidget extends StatelessWidget {
       {'key': 'worker', 'label': 'role_worker'.tr},
     ];
 
-    // Languages with vector code badges (no emoji flags)
+    // Languages with vector code badges (G03: Tagalog replaced with Hindi)
     final languages = [
       {'key': 'ar', 'label': 'العربية', 'code': 'AR'},
       {'key': 'en', 'label': 'English', 'code': 'EN'},
       {'key': 'ur', 'label': 'اردو (Urdu)', 'code': 'UR'},
-      {'key': 'tl', 'label': 'Tagalog', 'code': 'TL'},
+      {'key': 'hi', 'label': 'हिन्दी (${'lang_hindi'.tr})', 'code': 'HI'},
       {'key': 'bn', 'label': 'বাংলা (Bengali)', 'code': 'BN'},
     ];
 

@@ -9,7 +9,7 @@ import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import 'potential_logistic_company_screen.dart';
 
-/// [R11] Driver registration with ownership, work nature, classification & vehicle type.
+/// [R11] Driver registration matching Figma 10049:76471 & 10052:92397.
 /// Routes company-employed drivers directly into [PotentialLogisticCompanyScreen] (R12).
 class AddDriverLeadScreen extends StatefulWidget {
   const AddDriverLeadScreen({super.key});
@@ -20,18 +20,15 @@ class AddDriverLeadScreen extends StatefulWidget {
 
 class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
   static const Color _brandGreen = Color(0xFF30913F);
+  static const Color _darkText = Color(0xFF111B18);
 
-  String _vehicleOwnership = 'personal';
-  String _workNature = 'self_employed';
-  String _classification = 'independent';
-  String _vehicleType = 'motorcycle';
+  String? _vehicleOwnership;
+  String? _workNature;
+  String? _classification;
+  String? _vehicleType;
   final String _preferredLanguage = 'ar';
-  bool _whatsappConsent = true;
+  bool _whatsappConsent = false;
   bool _submitting = false;
-  bool _loadingHistory = false;
-  int _totalDrivers = 0;
-  int _todayDrivers = 0;
-  List<Map<String, dynamic>> _myDrivers = [];
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
@@ -39,41 +36,30 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
   @override
   void initState() {
     super.initState();
-    _loadMyDrivers();
+    _nameController.addListener(_onFormChanged);
+    _phoneController.addListener(_onFormChanged);
   }
 
-  Future<void> _loadMyDrivers() async {
-    setState(() => _loadingHistory = true);
-    try {
-      final res = await Get.find<ApiClient>().getData(
-        AppConstants.marketerDriverLeadsUri,
-        handleError: false,
-      );
-      if (res.statusCode == 200 && res.body is Map && res.body['data'] is Map) {
-        final d = Map<String, dynamic>.from(res.body['data'] as Map);
-        if (mounted) {
-          setState(() {
-            _totalDrivers = (d['total_drivers'] as num?)?.toInt() ?? 0;
-            _todayDrivers = (d['today_drivers'] as num?)?.toInt() ?? 0;
-            _myDrivers = (d['drivers'] as List? ?? [])
-                .whereType<Map>()
-                .map((e) => Map<String, dynamic>.from(e))
-                .toList();
-          });
-        }
-      }
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _loadingHistory = false);
-    }
+  void _onFormChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_onFormChanged);
+    _phoneController.removeListener(_onFormChanged);
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
+
+  bool get _canSubmit =>
+      _nameController.text.trim().isNotEmpty &&
+      _phoneController.text.trim().isNotEmpty &&
+      _vehicleOwnership != null &&
+      _workNature != null &&
+      _classification != null &&
+      _vehicleType != null;
 
   Future<void> _submit() async {
     final name = _nameController.text.trim();
@@ -82,6 +68,11 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
       showCustomSnackBar('driver_name_phone_required'.tr, isError: true);
       return;
     }
+
+    final ownership = _vehicleOwnership ?? 'personal';
+    final workNature = _workNature ?? 'self_employed';
+    final classification = _classification ?? 'independent';
+    final vehicleType = _vehicleType ?? 'bicycle';
 
     setState(() => _submitting = true);
     double? lat;
@@ -96,10 +87,10 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
       final res = await Get.find<ApiClient>().postData(
         AppConstants.marketerDriverLeadsUri,
         {
-          'vehicle_ownership': _vehicleOwnership,
-          'work_nature': _workNature,
-          'driver_classification': _classification,
-          'vehicle_type': _vehicleType,
+          'vehicle_ownership': ownership,
+          'work_nature': workNature,
+          'driver_classification': classification,
+          'vehicle_type': vehicleType,
           'name': name,
           'phone': phone,
           'preferred_language': _preferredLanguage,
@@ -116,9 +107,6 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
         final bool openCompany = data is Map && data['should_open_company_form'] == true;
 
         showCustomSnackBar('driver_saved_success'.tr, isError: false);
-        _nameController.clear();
-        _phoneController.clear();
-        await _loadMyDrivers();
         if (openCompany) {
           Get.off(
             () => PotentialLogisticCompanyScreen(
@@ -127,6 +115,8 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
               initialLng: lng,
             ),
           );
+        } else {
+          Get.back(result: true);
         }
       } else {
         showCustomSnackBar('driver_save_failed'.tr, isError: true);
@@ -142,17 +132,17 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
   Widget build(BuildContext context) {
     final isDark = Get.find<ThemeController>().darkTheme;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final screenBg = isDark ? const Color(0xFF111827) : Colors.white;
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final inputFill = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final textDark = isDark ? Colors.white : const Color(0xFF111B18);
-    final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF555555);
-    final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE5E9E5);
+    final screenBg = isDark ? const Color(0xFF121418) : const Color(0xFFFCFCFD);
+    final cardBg = isDark ? const Color(0xFF1C2028) : Colors.white;
+    final inputFill = isDark ? const Color(0xFF252B37) : const Color(0xFFF6F5F8);
+    final textDark = isDark ? Colors.white : _darkText;
+    final textSub = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
+    final subtleBorder = isDark ? const Color(0xFF2C3240) : const Color(0xFFF1F2F4);
 
     return Scaffold(
       backgroundColor: screenBg,
       appBar: AppBar(
-        backgroundColor: cardBg,
+        backgroundColor: screenBg,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -179,367 +169,253 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Driver Counter Summary Banner
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF143326) : const Color(0xFFE9F5EB),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isDark ? const Color(0xFF1F4D39) : const Color(0xFFC2E5C7),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          children: [
+            // Section 1 external heading: بيانات السائق (Figma 10049:76471)
+            Text(
+              'driver_info_title'.tr,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: textDark,
               ),
             ),
-            child: Row(
+            const SizedBox(height: 10),
+            _sectionCard(
+              cardBg: cardBg,
+              borderColor: subtleBorder,
+              isDark: isDark,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'drivers_added_total'.tr,
-                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, fontWeight: FontWeight.w600, color: textSub),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$_totalDrivers',
-                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w800, color: _brandGreen),
-                      ),
-                    ],
-                  ),
+                _inputField(
+                  label: 'driver_name_label'.tr,
+                  controller: _nameController,
+                  hint: 'driver_name_hint'.tr,
+                  inputFill: inputFill,
+                  textDark: textDark,
+                  textSub: textSub,
                 ),
-                Container(width: 1, height: 32, color: borderColor),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'drivers_added_today'.tr,
-                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, fontWeight: FontWeight.w600, color: textSub),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$_todayDrivers',
-                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w800, color: textDark),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: _loadingHistory ? null : _loadMyDrivers,
-                  icon: Icon(Icons.refresh_rounded, color: _brandGreen, size: 20),
+                const SizedBox(height: 14),
+                _inputField(
+                  label: 'driver_phone_label'.tr,
+                  controller: _phoneController,
+                  hint: 'driver_phone_hint'.tr,
+                  keyboardType: TextInputType.phone,
+                  inputFill: inputFill,
+                  textDark: textDark,
+                  textSub: textSub,
                 ),
               ],
             ),
-          ),
-          // 1. Driver Info Card (Figma 10049:76471)
-          _sectionCard(
-            cardBg: cardBg,
-            borderColor: borderColor,
-            children: [
-              _questionTitle('driver_info_title'.tr, textDark),
-              const SizedBox(height: 12),
-              _inputField(
-                label: 'driver_name_label'.tr,
-                controller: _nameController,
-                hint: 'driver_name_hint'.tr,
-                inputFill: inputFill,
-                borderColor: borderColor,
-                textDark: textDark,
-                textSub: textSub,
-              ),
-              const SizedBox(height: 12),
-              _inputField(
-                label: 'driver_phone_label'.tr,
-                controller: _phoneController,
-                hint: '05XXXXXXXX',
-                keyboardType: TextInputType.phone,
-                inputFill: inputFill,
-                borderColor: borderColor,
-                textDark: textDark,
-                textSub: textSub,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 20),
 
-          // 2. Vehicle Info Card (Figma 10052:92397)
-          _sectionCard(
-            cardBg: cardBg,
-            borderColor: borderColor,
-            children: [
-              _questionTitle('driver_vehicle_info_title'.tr, textDark),
-              const SizedBox(height: 12),
-              _questionTitle('driver_q_ownership'.tr, textDark),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_ownership_personal'.tr,
-                      selected: _vehicleOwnership == 'personal',
-                      onTap: () => setState(() => _vehicleOwnership = 'personal'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_ownership_rent'.tr,
-                      selected: _vehicleOwnership == 'company' || _vehicleOwnership == 'rent',
-                      onTap: () => setState(() => _vehicleOwnership = 'company'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _questionTitle('driver_q_work_nature'.tr, textDark),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_work_full_time'.tr,
-                      selected: _workNature == 'self_employed' || _workNature == 'full_time',
-                      onTap: () => setState(() => _workNature = 'self_employed'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_work_part_time'.tr,
-                      selected: _workNature == 'company_employee' || _workNature == 'part_time',
-                      onTap: () => setState(() {
-                        _workNature = 'company_employee';
-                        _classification = 'company_off_duty';
-                      }),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _questionTitle('driver_classification_label'.tr, textDark),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_class_light'.tr,
-                      selected: _classification == 'independent' || _classification == 'light',
-                      onTap: () => setState(() => _classification = 'independent'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_class_medium'.tr,
-                      selected: _classification == 'company_off_duty' || _classification == 'medium',
-                      onTap: () => setState(() => _classification = 'company_off_duty'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'driver_class_heavy'.tr,
-                      selected: _classification == 'marketer_only' || _classification == 'heavy',
-                      onTap: () => setState(() => _classification = 'marketer_only'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _questionTitle('driver_vehicle_type_label'.tr, textDark),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _choicePill(
-                      label: 'vehicle_sedan'.tr,
-                      selected: _vehicleType == 'car' || _vehicleType == 'sedan',
-                      onTap: () => setState(() => _vehicleType = 'car'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'vehicle_motorcycle'.tr,
-                      selected: _vehicleType == 'motorcycle',
-                      onTap: () => setState(() => _vehicleType = 'motorcycle'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _choicePill(
-                      label: 'vehicle_van'.tr,
-                      selected: _vehicleType == 'bicycle' || _vehicleType == 'van',
-                      onTap: () => setState(() => _vehicleType = 'bicycle'),
-                      isDark: isDark,
-                      textDark: textDark,
-                      borderColor: borderColor,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // 3. WhatsApp Consent Card (Figma 10049:76471)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF6F5F8),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderColor),
-            ),
-            child: InkWell(
-              onTap: () => setState(() => _whatsappConsent = !_whatsappConsent),
-              borderRadius: BorderRadius.circular(10),
-              child: Row(
-                children: [
-                  SvgPicture.asset(
-                    _whatsappConsent
-                        ? 'assets/image/figma_freelance_marketer/checkbox_on.svg'
-                        : 'assets/image/figma_freelance_marketer/checkbox_off.svg',
-                    width: 22,
-                    height: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'driver_whatsapp_consent_label'.tr,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: textDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 48,
-            child: ElevatedButton(
-              onPressed: _submitting ? null : _submit,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _brandGreen,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                    )
-                  : Text(
-                      (_workNature == 'company_employee' || _classification == 'company_off_duty')
-                          ? 'driver_save_and_next_company'.tr
-                          : 'driver_save_btn'.tr,
-                      style: const TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (_myDrivers.isNotEmpty || _loadingHistory) ...[
+            // Section 2 external heading: بيانات المركبة (Figma 10049:76471 / 10052:92397)
             Text(
-              '${'my_added_drivers_title'.tr} ($_totalDrivers)',
-              style: TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w800, color: textDark),
+              'driver_vehicle_info_title'.tr,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: textDark,
+              ),
             ),
             const SizedBox(height: 10),
-            if (_loadingHistory)
-              const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: _brandGreen)))
-            else
-              ..._myDrivers.map((d) {
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (d['name'] ?? '').toString(),
-                              style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: textDark),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              (d['phone'] ?? '').toString(),
-                              style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: textSub),
-                            ),
-                          ],
+            _sectionCard(
+              cardBg: cardBg,
+              borderColor: subtleBorder,
+              isDark: isDark,
+              children: [
+                // Q1: المركبة ملكه أم ملك شركة؟
+                _questionTitle('driver_q_ownership'.tr, textDark),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _choicePill(
+                        label: 'driver_ownership_personal'.tr,
+                        selected: _vehicleOwnership == 'personal',
+                        onTap: () => setState(() => _vehicleOwnership = 'personal'),
+                        isDark: isDark,
+                        textDark: textDark,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _choicePill(
+                        label: 'driver_ownership_company'.tr,
+                        selected: _vehicleOwnership == 'company',
+                        onTap: () => setState(() => _vehicleOwnership = 'company'),
+                        isDark: isDark,
+                        textDark: textDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Q2: يعمل لحسابه أم موظف في شركة؟
+                _questionTitle('driver_q_work_nature'.tr, textDark),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _choicePill(
+                        label: 'driver_work_self'.tr,
+                        selected: _workNature == 'self_employed',
+                        onTap: () => setState(() => _workNature = 'self_employed'),
+                        isDark: isDark,
+                        textDark: textDark,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _choicePill(
+                        label: 'driver_work_company'.tr,
+                        selected: _workNature == 'company_employee',
+                        onTap: () => setState(() {
+                          _workNature = 'company_employee';
+                          _classification ??= 'company_off_duty';
+                        }),
+                        isDark: isDark,
+                        textDark: textDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+
+                // Q3: تصنيف السائق (Vertical radio list)
+                _questionTitle('driver_classification_label'.tr, textDark),
+                const SizedBox(height: 8),
+                _radioRow(
+                  label: 'driver_class_independent'.tr,
+                  selected: _classification == 'independent',
+                  onTap: () => setState(() => _classification = 'independent'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+                _radioRow(
+                  label: 'driver_class_company_off_duty'.tr,
+                  selected: _classification == 'company_off_duty',
+                  onTap: () => setState(() => _classification = 'company_off_duty'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+                _radioRow(
+                  label: 'driver_class_marketer_only'.tr,
+                  selected: _classification == 'marketer_only',
+                  onTap: () => setState(() => _classification = 'marketer_only'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+                const SizedBox(height: 16),
+
+                // Q4: نوع المركبة (Vertical radio list)
+                _questionTitle('driver_vehicle_type_label'.tr, textDark),
+                const SizedBox(height: 8),
+                _radioRow(
+                  label: 'vehicle_bicycle'.tr,
+                  selected: _vehicleType == 'bicycle',
+                  onTap: () => setState(() => _vehicleType = 'bicycle'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+                _radioRow(
+                  label: 'vehicle_motorcycle'.tr,
+                  selected: _vehicleType == 'motorcycle',
+                  onTap: () => setState(() => _vehicleType = 'motorcycle'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+                _radioRow(
+                  label: 'vehicle_car'.tr,
+                  selected: _vehicleType == 'car',
+                  onTap: () => setState(() => _vehicleType = 'car'),
+                  isDark: isDark,
+                  textDark: textDark,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // 3. WhatsApp Consent Banner (Figma 10049:76471 / 10052:92397)
+            InkWell(
+              onTap: () => setState(() => _whatsappConsent = !_whatsappConsent),
+              borderRadius: BorderRadius.circular(10),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: _whatsappConsent
+                      ? (isDark ? const Color(0xFF143326) : const Color(0xFFEBFEEB))
+                      : inputFill,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    SvgPicture.asset(
+                      _whatsappConsent
+                          ? 'assets/image/figma_freelance_marketer/checkbox_on.svg'
+                          : 'assets/image/figma_freelance_marketer/checkbox_off.svg',
+                      width: 22,
+                      height: 22,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'driver_whatsapp_consent_label'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: textDark,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF143326) : const Color(0xFFE9F5EB),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'driver_status_${d['status'] ?? 'new'}'.tr,
-                          style: TextStyle(
-                            fontFamily: 'Tajawal',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: _brandGreen,
-                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 4. Primary Save CTA (gray when incomplete, green when ready)
+            SizedBox(
+              height: 48,
+              child: ElevatedButton(
+                onPressed: (_submitting || !_canSubmit) ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _brandGreen,
+                  disabledBackgroundColor: isDark ? const Color(0xFF2C3240) : const Color(0xFFDCDFE3),
+                  disabledForegroundColor: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: _submitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(
+                        (_workNature == 'company_employee' || _classification == 'company_off_duty')
+                            ? 'driver_save_and_next_company'.tr
+                            : 'driver_save_btn'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: _canSubmit
+                              ? Colors.white
+                              : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563)),
                         ),
                       ),
-                    ],
-                  ),
-                );
-              }),
+              ),
+            ),
           ],
-          const SizedBox(height: 24),
-        ],
+        ),
       ),
     );
   }
@@ -547,6 +423,7 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
   Widget _sectionCard({
     required Color cardBg,
     required Color borderColor,
+    required bool isDark,
     required List<Widget> children,
   }) {
     return Container(
@@ -554,7 +431,16 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: borderColor, width: 0.8),
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0D000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -568,7 +454,7 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
       text,
       style: TextStyle(
         fontFamily: 'Tajawal',
-        fontSize: 13,
+        fontSize: 13.5,
         fontWeight: FontWeight.w700,
         color: textDark,
       ),
@@ -581,33 +467,81 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
     required VoidCallback onTap,
     required bool isDark,
     required Color textDark,
-    required Color borderColor,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
-              ? (isDark ? const Color(0xFF143326) : const Color(0xFFE9F5EB))
-              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? _brandGreen : borderColor,
-            width: selected ? 1.2 : 1,
-          ),
+              ? (isDark ? const Color(0xFF143326) : const Color(0xFFEBFEEB))
+              : (isDark ? const Color(0xFF252B37) : const Color(0xFFF6F5F8)),
+          borderRadius: BorderRadius.circular(8),
+          border: selected
+              ? Border.all(color: _brandGreen.withValues(alpha: 0.65), width: 1)
+              : null,
         ),
         child: Text(
           label,
           textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: 'Tajawal',
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? (isDark ? const Color(0xFF4ADE80) : _brandGreen) : textDark,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _radioRow({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    required bool isDark,
+    required Color textDark,
+  }) {
+    final ringColor = selected
+        ? (isDark ? Colors.white : _darkText)
+        : (isDark ? const Color(0xFF4B5563) : const Color(0xFFD1D5DB));
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: textDark,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: ringColor,
+                  width: selected ? 5.5 : 4.0,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -618,7 +552,6 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
     required TextEditingController controller,
     required String hint,
     required Color inputFill,
-    required Color borderColor,
     required Color textDark,
     required Color textSub,
     TextInputType keyboardType = TextInputType.text,
@@ -630,28 +563,27 @@ class _AddDriverLeadScreenState extends State<AddDriverLeadScreen> {
           label,
           style: TextStyle(
             fontFamily: 'Tajawal',
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
             color: textDark,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: inputFill,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: TextField(
             controller: controller,
             keyboardType: keyboardType,
-            style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: textDark),
+            style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: textDark),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: textSub),
+              hintStyle: TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: textSub),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,

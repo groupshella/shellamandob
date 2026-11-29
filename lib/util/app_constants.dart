@@ -252,6 +252,7 @@ class AppConstants {
   static const String marketerRecommendationsUri = '/api/v1/customer/marketer/recommendations';
   static const String marketerNetworkOverviewUri = '/api/v1/customer/marketer/network/overview';
   static const String marketerNetworkListUri = '/api/v1/customer/marketer/network/marketers';
+  static const String marketerConvertContactUri = '/api/v1/customer/marketer/network/convert-contact';
   static const String marketerScheduleActivationVisitUri = '/api/v1/customer/marketer/network/schedule-activation-visit';
 
   /// Authenticated My Coupons list (user-specific e.g. is_used). Use headers + auth.
