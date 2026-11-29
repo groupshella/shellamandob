@@ -84,6 +84,7 @@ class StoreVisitsController extends GetxController {
 
     switch (code) {
       case 'VISIT_OUTSIDE_STORE_RADIUS':
+      case 'OUTSIDE_VISIT_GEOFENCE':
         return isSafeServerMsg ? serverMessage : 'visit_err_outside_store_radius'.tr;
       case 'STORE_ALREADY_VISITED_TODAY':
         return isSafeServerMsg ? serverMessage : 'visit_err_already_visited_today'.tr;
@@ -1347,6 +1348,8 @@ class StoreVisitsController extends GetxController {
 
         final Map<String, dynamic> payload = {
           if (closePos != null) ...{
+            'lat': closePos.latitude,
+            'lng': closePos.longitude,
             'close_latitude': closePos.latitude,
             'close_longitude': closePos.longitude,
             'close_accuracy': closePos.accuracy,

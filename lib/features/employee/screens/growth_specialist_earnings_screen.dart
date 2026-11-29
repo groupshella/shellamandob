@@ -8,6 +8,7 @@ import 'package:sixam_mart/core/widgets/skeleton_loading_widgets.dart';
 import 'package:sixam_mart/features/employee/controllers/monthly_earnings_controller.dart';
 import 'package:sixam_mart/features/employee/models/monthly_earnings_model.dart';
 import 'monthly_scorecard_screen.dart';
+import 'calculation_method_screen.dart';
 import 'transactions_history_screen.dart';
 import 'package:sixam_mart/features/marketer/widgets/sar_currency_widget.dart';
 
@@ -196,6 +197,47 @@ class _GrowthSpecialistEarningsScreenState extends State<GrowthSpecialistEarning
                             color: isDark ? Colors.white70 : const Color(0xFF111B18),
                             size: 22,
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // G15: Calculation Method Navigation Card
+                  InkWell(
+                    onTap: () => Get.to(() => const CalculationMethodScreen()),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: _primaryGreen.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.calculate_outlined, color: _primaryGreen, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'calc_method_title'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_left_rounded, color: subTextColor, size: 20),
                         ],
                       ),
                     ),
