@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:android_intent_plus/android_intent.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -2344,42 +2345,208 @@ class StoreVisitsController extends GetxController {
     return null;
   }
 
-  /// Opens WhatsApp with a ready invitation: a converted marketer gets the
-  /// Shella app links + their own code (they sign in by OTP on their phone);
-  /// a driver gets the Captain app links + this specialist's code.
-  Future<void> sendWhatsAppInvite(StoreContactModel contact, {required bool driver, String? code}) async {
-    var phone = contact.phone.replaceAll(RegExp(r'\D'), '');
+  static const String _merchantAppAndroid = 'https://play.google.com/store/apps/details?id=com.captain.shala';
+  static const String _shellaWebsite = 'https://shellafood.com';
+  static const String _waPackage = 'com.whatsapp';
+  static const String _waBusinessPackage = 'com.whatsapp.w4b';
+
+  /// The signed-in specialist's display name (used to sign invitations).
+  String get specialistName {
+    try {
+      if (Get.isRegistered<ProfileController>()) {
+        final u = Get.find<ProfileController>().userInfoModel;
+        final n = '${u?.fName ?? ''} ${u?.lName ?? ''}'.trim();
+        if (n.isNotEmpty) return n;
+      }
+    } catch (_) {}
+    return 'shella_team_name'.tr;
+  }
+
+  /// Which invitation a store role receives: owner (merchant app),
+  /// staff (Shella app + referral), driver (Captain app) or marketer.
+  static String inviteKindForRole(String role) {
+    switch (role.toLowerCase()) {
+      case 'owner':
+      case 'partner':
+      case 'manager':
+      case 'branch_manager':
+        return 'owner';
+      case 'driver':
+        return 'driver';
+      case 'marketer':
+        return 'marketer';
+      default:
+        return 'staff';
+    }
+  }
+
+  /// Translates [key] in the contact's own language (not the app's), falling
+  /// back to English for languages the app doesn't ship, then Arabic.
+  String _trIn(String key, String lang, Map<String, String> params) {
+    final t = Get.translations;
+    String out = t[lang]?[key] ?? t['en']?[key] ?? t['ar']?[key] ?? key.tr;
+    params.forEach((k, v) => out = out.replaceAll('@$k', v));
+    return out;
+  }
+
+  /// Builds the role-specific invitation in the contact's preferred language.
+  String buildInviteMessage(StoreContactModel contact, {String? code, String? storeName}) {
+    final kind = inviteKindForRole(contact.role);
+    final params = <String, String>{
+      'name': contact.name,
+      'store': (storeName ?? contact.visitStoreName ?? '').trim().isEmpty ? '-' : (storeName ?? contact.visitStoreName)!.trim(),
+      'specialist': specialistName,
+      'site': _shellaWebsite,
+      'phone': contact.phone,
+      'code': (code ?? myReferralCode ?? '-'),
+    };
+    switch (kind) {
+      case 'owner':
+        return _trIn('invite_owner_whatsapp_msg', contact.preferredLanguage, {...params, 'android': _merchantAppAndroid});
+      case 'driver':
+        return _trIn('invite_driver_whatsapp_msg', contact.preferredLanguage,
+            {...params, 'android': _driverAppAndroid, 'ios': _driverAppIos});
+      case 'marketer':
+        return _trIn('invite_marketer_whatsapp_msg', contact.preferredLanguage,
+            {...params, 'android': _customerAppAndroid, 'ios': _customerAppIos});
+      default:
+        return _trIn('invite_staff_whatsapp_msg', contact.preferredLanguage,
+            {...params, 'android': _customerAppAndroid, 'ios': _customerAppIos});
+    }
+  }
+
+  static String _waPhone(String raw) {
+    var phone = raw.replaceAll(RegExp(r'\D'), '');
+    if (phone.startsWith('00')) phone = phone.substring(2);
     if (phone.startsWith('05')) {
       phone = '966${phone.substring(1)}';
     } else if (phone.startsWith('5')) {
       phone = '966$phone';
     }
-    final String effectiveCode = (driver ? myReferralCode : code) ?? '-';
-    final String message = driver
-        ? 'invite_driver_whatsapp_msg'.trParams({
-            'name': contact.name,
-            'android': _driverAppAndroid,
-            'ios': _driverAppIos,
-            'code': effectiveCode,
-          })
-        : 'invite_marketer_whatsapp_msg'.trParams({
-            'name': contact.name,
-            'android': _customerAppAndroid,
-            'ios': _customerAppIos,
-            'phone': contact.phone,
-            'code': effectiveCode,
-          });
-    final uri = Uri.parse('https://wa.me/$phone?text=${Uri.encodeComponent(message)}');
-    try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        showCustomSnackBar('whatsapp_open_failed'.tr, isError: true);
-      }
-    } catch (_) {
-      showCustomSnackBar('whatsapp_open_failed'.tr, isError: true);
-    }
+    return phone;
   }
 
-  Future<bool> convertContactToMarketer(StoreContactModel contact) async {
+  /// Asks which WhatsApp to use when both are installed (a specialist whose
+  /// number lives on WhatsApp Business got "your number isn't registered"
+  /// because links always opened the personal WhatsApp).
+  Future<String?> _pickWhatsAppPackage() {
+    final isDark = Get.isDarkMode;
+    final bg = isDark ? const Color(0xFF1C2028) : Colors.white;
+    final text = isDark ? Colors.white : const Color(0xFF111827);
+    Widget option(String pkg, String label, IconData icon) => ListTile(
+          leading: Icon(icon, color: const Color(0xFF25D366)),
+          title: Text(label, style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: text)),
+          onTap: () => Get.back(result: pkg),
+        );
+    return Get.bottomSheet<String>(
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('choose_whatsapp_app'.tr,
+                style: TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w800, color: text)),
+            const SizedBox(height: 8),
+            option(_waBusinessPackage, 'whatsapp_business_app'.tr, Icons.storefront_outlined),
+            option(_waPackage, 'whatsapp_personal_app'.tr, Icons.chat_bubble_outline),
+          ]),
+        ),
+      ),
+      backgroundColor: bg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    );
+  }
+
+  /// Opens a WhatsApp chat with [text] pre-filled. Returns the channel used
+  /// ('whatsapp' / 'whatsapp_business') or null when nothing could open it.
+  Future<String?> openWhatsAppChat(String rawPhone, String text) async {
+    final url = 'https://wa.me/${_waPhone(rawPhone)}?text=${Uri.encodeComponent(text)}';
+    if (GetPlatform.isAndroid) {
+      try {
+        final installed = <String>[];
+        for (final pkg in [_waBusinessPackage, _waPackage]) {
+          final ok = await AndroidIntent(action: 'action_view', data: url, package: pkg).canResolveActivity();
+          if (ok == true) installed.add(pkg);
+        }
+        String? pkg;
+        if (installed.length == 1) {
+          pkg = installed.first;
+        } else if (installed.length > 1) {
+          pkg = await _pickWhatsAppPackage();
+          if (pkg == null) return null; // dismissed
+        }
+        if (pkg != null) {
+          await AndroidIntent(action: 'action_view', data: url, package: pkg).launch();
+          return pkg == _waBusinessPackage ? 'whatsapp_business' : 'whatsapp';
+        }
+      } catch (e) {
+        debugPrint('⚠️ [StoreVisitsController] WhatsApp intent failed, falling back: $e');
+      }
+    }
+    try {
+      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return 'whatsapp';
+    } catch (_) {}
+    showCustomSnackBar('whatsapp_open_failed'.tr, isError: true);
+    return null;
+  }
+
+  /// Records the invitation on the server and refreshes the contact everywhere.
+  Future<void> _logInvite(StoreContactModel contact, String channel) async {
+    StoreContactModel updated = contact.copyWith(
+      inviteCount: contact.inviteCount + 1,
+      lastInvitedAt: DateTime.now(),
+      onboardingStatus: contact.isRegistered ? contact.onboardingStatus : 'invited',
+    );
+    if (contact.id != null && Get.isRegistered<ApiClient>()) {
+      try {
+        final res = await Get.find<ApiClient>()
+            .postData('/api/v1/customer/marketer/contacts/${contact.id}/invited', {'channel': channel});
+        if (res.statusCode == 200 && res.body is Map && res.body['data'] is Map) {
+          updated = StoreContactModel.fromJson(Map<String, dynamic>.from(res.body['data']));
+        }
+      } catch (e) {
+        debugPrint('❌ [StoreVisitsController] logInvite error: $e');
+      }
+    }
+    _replaceContact(updated);
+  }
+
+  void _replaceContact(StoreContactModel c) {
+    final i = storeContacts.indexWhere((x) => x.id != null && x.id == c.id);
+    if (i >= 0) storeContacts[i] = c;
+    final j = myContacts.indexWhere((x) => x.id != null && x.id == c.id);
+    if (j >= 0) {
+      myContacts[j] = StoreContactModel.fromJson({
+        ...c.toJson(),
+        'invite_count': c.inviteCount,
+        'last_invited_at': c.lastInvitedAt?.toIso8601String(),
+        'onboarding_status': c.onboardingStatus,
+        'registered_as': c.registeredAs,
+        'visit_store_name': myContacts[j].visitStoreName,
+      });
+    }
+    update();
+  }
+
+  /// One entry point for every role: builds that role's message in the
+  /// contact's language, opens WhatsApp and records the invitation.
+  /// Marketers are converted first (creates their account + code).
+  Future<void> sendRoleInvite(StoreContactModel contact, {String? storeName, String? code}) async {
+    if (inviteKindForRole(contact.role) == 'marketer' && code == null) {
+      await convertContactToMarketer(contact, storeName: storeName);
+      return;
+    }
+    final message = buildInviteMessage(contact, code: code, storeName: storeName);
+    final channel = await openWhatsAppChat(contact.phone, message);
+    if (channel != null) await _logInvite(contact, channel);
+  }
+
+  /// Kept for older call sites.
+  Future<void> sendWhatsAppInvite(StoreContactModel contact, {required bool driver, String? code}) async {
+    await sendRoleInvite(driver ? contact.copyWith(role: 'driver') : contact.copyWith(role: 'marketer'),
+        code: driver ? null : (code ?? '-'));
+  }
+
+  Future<bool> convertContactToMarketer(StoreContactModel contact, {String? storeName}) async {
     if (!Get.isRegistered<ApiClient>()) return false;
     try {
       final res = await Get.find<ApiClient>().postData('/api/v1/customer/marketer/network/convert-contact', {
@@ -2388,22 +2555,65 @@ class StoreVisitsController extends GetxController {
         'role': contact.role,
         'preferred_language': contact.preferredLanguage,
       });
+      final body = res.body is Map ? res.body as Map : const {};
+      final data = body['data'];
+      final code = data is Map ? data['ref_code']?.toString() : null;
+      final asMarketer = contact.copyWith(role: 'marketer');
       if (res.statusCode == 200 || res.statusCode == 201) {
         showCustomSnackBar('convert_to_marketer_success'.tr, isError: false);
         // Tell the new marketer how to sign in and what their code is --
         // converting alone created the account but never informed them.
-        final data = res.body is Map ? res.body['data'] : null;
-        final code = data is Map ? data['ref_code']?.toString() : null;
-        await sendWhatsAppInvite(contact, driver: false, code: code);
+        final channel = await openWhatsAppChat(contact.phone,
+            buildInviteMessage(asMarketer, code: code ?? '-', storeName: storeName));
+        if (channel != null) await _logInvite(contact, channel);
         return true;
       }
-      final msg = res.body?['message'] ?? 'convert_to_marketer_failed'.tr;
+      if (res.statusCode == 409 && body['code'] == 'ALREADY_MARKETER' && code != null && code.isNotEmpty) {
+        // Already a marketer: re-send the invitation with their existing code.
+        showCustomSnackBar('already_marketer_resend'.tr, isError: false);
+        final channel = await openWhatsAppChat(contact.phone,
+            buildInviteMessage(asMarketer, code: code, storeName: storeName));
+        if (channel != null) await _logInvite(contact, channel);
+        return true;
+      }
+      final msg = body['message'] ?? 'convert_to_marketer_failed'.tr;
       showCustomSnackBar(msg.toString(), isError: true);
     } catch (e) {
       debugPrint('❌ [StoreVisitsController] convertContactToMarketer error: $e');
       showCustomSnackBar('convert_to_marketer_failed'.tr, isError: true);
     }
     return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // "My contacts" follow-up list: every person this specialist added, with
+  // onboarding status (new / invited / registered / active).
+  // ---------------------------------------------------------------------------
+  List<StoreContactModel> myContacts = [];
+  Map<String, int> myContactsCounts = {};
+  bool isLoadingMyContacts = false;
+
+  Future<void> loadMyContacts() async {
+    if (!Get.isRegistered<ApiClient>()) return;
+    isLoadingMyContacts = true;
+    update();
+    try {
+      final res = await Get.find<ApiClient>().getData('/api/v1/customer/marketer/contacts');
+      if (res.statusCode == 200 && res.body is Map && res.body['data'] is List) {
+        myContacts = (res.body['data'] as List)
+            .map((c) => StoreContactModel.fromJson(Map<String, dynamic>.from(c)))
+            .toList();
+        final counts = res.body['counts'];
+        myContactsCounts = counts is Map
+            ? counts.map((k, v) => MapEntry(k.toString(), int.tryParse(v.toString()) ?? 0))
+            : {};
+      }
+    } catch (e) {
+      debugPrint('❌ [StoreVisitsController] loadMyContacts error: $e');
+    } finally {
+      isLoadingMyContacts = false;
+      update();
+    }
   }
 
   Future<void> loadContractTemplateClauses() async {

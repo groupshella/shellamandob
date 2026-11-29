@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_contact_model.dart';
 import '../models/store_visit_model.dart';
+import 'contact_onboarding_widgets.dart';
 
 class StoreContactsSectionWidget extends StatelessWidget {
   final StoreVisitsController controller;
@@ -199,34 +200,37 @@ class StoreContactsSectionWidget extends StatelessWidget {
                   ),
                 ],
               ),
-              if (!readOnly && contact.role == 'driver') ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      Get.find<StoreVisitsController>().sendWhatsAppInvite(contact, driver: true);
-                    },
-                    icon: const Icon(Icons.delivery_dining_outlined, size: 18, color: _primaryGreen),
-                    label: Text(
-                      'invite_driver_to_app'.tr,
-                      style: const TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: _primaryGreen,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: _primaryGreen),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              // Role-specific invitation (owner / cashier / driver / marketer)
+              // in the contact's language; re-sendable any time.
+              const SizedBox(height: 12),
+              ContactOnboardingInfo(contact: contact, isDark: isDark),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Get.find<StoreVisitsController>().sendRoleInvite(contact, storeName: visit.storeName);
+                  },
+                  icon: Icon(contact.inviteCount > 0 ? Icons.replay_rounded : Icons.send_rounded,
+                      size: 18, color: Colors.white),
+                  label: Text(
+                    (contact.inviteCount > 0 ? 'resend_invite_whatsapp' : 'send_invite_whatsapp').tr,
+                    style: const TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
                     ),
                   ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryGreen,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
                 ),
-              ],
-              if (!readOnly && contact.whatsappConsent && contact.role != 'driver') ...[
+              ),
+              if (!readOnly && contact.whatsappConsent && contact.role != 'driver' && contact.role != 'marketer') ...[
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -846,13 +850,20 @@ class StoreContactsSectionWidget extends StatelessWidget {
                       ),
                     ],
                   ),
-                  subtitle: Text(
-                    '${'role_${c.role}'.tr} • ${c.phone}',
-                    style: TextStyle(
-                      fontFamily: 'Tajawal',
-                      fontSize: 12,
-                      color: subText,
-                    ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${'role_${c.role}'.tr} • ${c.phone}',
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 12,
+                          color: subText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      OnboardingStatusChip(status: c.onboardingStatus, isDark: isDark),
+                    ],
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.more_vert, size: 20),

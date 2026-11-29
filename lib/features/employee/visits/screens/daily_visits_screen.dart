@@ -1,3 +1,4 @@
+import 'my_contacts_follow_up_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_iconly/flutter_iconly.dart';
 import 'package:get/get.dart';
@@ -113,6 +114,11 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
             scrolledUnderElevation: 0,
             centerTitle: true,
             actions: [
+              IconButton(
+                tooltip: 'my_contacts_follow_up'.tr,
+                onPressed: () => Get.to(() => const MyContactsFollowUpScreen()),
+                icon: const Icon(Icons.groups_2_outlined, color: _primaryGreen),
+              ),
               IconButton(
                 tooltip: 'عرض الخريطة التفاعلية للزيارات',
                 onPressed: () {

@@ -12,6 +12,12 @@ class StoreContactModel {
   final DateTime? consentAt;
   final String? notes;
   final DateTime? createdAt;
+  // Onboarding follow-up (server-computed): new | invited | registered | active
+  final int inviteCount;
+  final DateTime? lastInvitedAt;
+  final String onboardingStatus;
+  final String? registeredAs;
+  final String? visitStoreName;
 
   const StoreContactModel({
     this.id,
@@ -27,7 +33,14 @@ class StoreContactModel {
     this.consentAt,
     this.notes,
     this.createdAt,
+    this.inviteCount = 0,
+    this.lastInvitedAt,
+    this.onboardingStatus = 'new',
+    this.registeredAs,
+    this.visitStoreName,
   });
+
+  bool get isRegistered => onboardingStatus == 'registered' || onboardingStatus == 'active';
 
   factory StoreContactModel.fromJson(Map<String, dynamic> json) {
     return StoreContactModel(
@@ -44,6 +57,12 @@ class StoreContactModel {
       consentAt: json['consent_at'] != null ? DateTime.tryParse(json['consent_at'].toString()) : null,
       notes: json['notes']?.toString(),
       createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'].toString()) : null,
+      inviteCount: int.tryParse(json['invite_count']?.toString() ?? '') ?? 0,
+      lastInvitedAt: json['last_invited_at'] != null ? DateTime.tryParse(json['last_invited_at'].toString()) : null,
+      onboardingStatus: json['onboarding_status']?.toString() ??
+          ((int.tryParse(json['invite_count']?.toString() ?? '') ?? 0) > 0 ? 'invited' : 'new'),
+      registeredAs: json['registered_as']?.toString(),
+      visitStoreName: json['visit_store_name']?.toString(),
     );
   }
 
@@ -77,6 +96,10 @@ class StoreContactModel {
     bool? whatsappConsent,
     DateTime? consentAt,
     String? notes,
+    int? inviteCount,
+    DateTime? lastInvitedAt,
+    String? onboardingStatus,
+    String? registeredAs,
   }) {
     return StoreContactModel(
       id: id ?? this.id,
@@ -92,6 +115,11 @@ class StoreContactModel {
       consentAt: consentAt ?? this.consentAt,
       notes: notes ?? this.notes,
       createdAt: createdAt,
+      inviteCount: inviteCount ?? this.inviteCount,
+      lastInvitedAt: lastInvitedAt ?? this.lastInvitedAt,
+      onboardingStatus: onboardingStatus ?? this.onboardingStatus,
+      registeredAs: registeredAs ?? this.registeredAs,
+      visitStoreName: visitStoreName,
     );
   }
 }
