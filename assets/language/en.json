@@ -4464,5 +4464,6 @@
   "calc_rule_breaks_deductions_title": "Breaks & Deductions",
   "calc_rule_breaks_deductions_desc": "Official breaks are tracked separately from wasted time, and any shift shortfall is calculated per the approved attendance policy.",
   "calc_rule_gps_quality_title": "GPS Verification & Visit Quality",
-  "calc_rule_gps_quality_desc": "Starting and closing visits require high-accuracy GPS inside the store radius with no duplicate same-day store visits."
+  "calc_rule_gps_quality_desc": "Starting and closing visits require high-accuracy GPS inside the store radius with no duplicate same-day store visits.",
+  "selected_map_location": "Selected Map Location"
 }
