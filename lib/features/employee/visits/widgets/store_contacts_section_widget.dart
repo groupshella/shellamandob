@@ -30,6 +30,22 @@ class StoreContactsSectionWidget extends StatelessWidget {
     }
   }
 
+  /// Normalizes to 05XXXXXXXX, or null if it isn't a plausible Saudi mobile
+  /// (field-ops audit, Ali/Mahmoud 2026-11-30: validate format + block dupes).
+  static String? _normalizeSaudiMobile(String raw) {
+    var digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('00966')) {
+      digits = digits.substring(5);
+    } else if (digits.startsWith('966')) {
+      digits = digits.substring(3);
+    }
+    if (digits.length == 9 && digits.startsWith('5')) {
+      digits = '0$digits';
+    }
+    if (!RegExp(r'^05\d{8}$').hasMatch(digits)) return null;
+    return digits;
+  }
+
   Future<void> _openWhatsApp(String phone) async {
     var clean = phone.replaceAll(RegExp(r'\D'), '');
     if (clean.startsWith('05')) {
@@ -670,9 +686,22 @@ class StoreContactsSectionWidget extends StatelessWidget {
                       child: ElevatedButton(
                         onPressed: () async {
                           final name = nameController.text.trim();
-                          final phone = phoneController.text.trim();
-                          if (name.isEmpty || phone.isEmpty) {
+                          final rawPhone = phoneController.text.trim();
+                          if (name.isEmpty || rawPhone.isEmpty) {
                             Get.snackbar('warning'.tr, 'please_fill_contact_name_phone'.tr,
+                                backgroundColor: const Color(0xFFF59E0B), colorText: Colors.white);
+                            return;
+                          }
+                          final phone = _normalizeSaudiMobile(rawPhone);
+                          if (phone == null) {
+                            Get.snackbar('warning'.tr, 'contact_phone_invalid'.tr,
+                                backgroundColor: const Color(0xFFF59E0B), colorText: Colors.white);
+                            return;
+                          }
+                          final isDuplicatePhone = controller.storeContacts
+                              .any((c) => _normalizeSaudiMobile(c.phone) == phone);
+                          if (isDuplicatePhone) {
+                            Get.snackbar('warning'.tr, 'contact_phone_duplicate'.tr,
                                 backgroundColor: const Color(0xFFF59E0B), colorText: Colors.white);
                             return;
                           }

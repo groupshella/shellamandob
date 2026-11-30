@@ -37,6 +37,10 @@ class StoreVisitsController extends GetxController {
   int _baseVisitMinutes = 20;
   int _closeRadiusMeters = 50;
   bool _closeRequiresLocation = true;
+  // GPS fixes with a worse error margin than the store radius itself can't
+  // reliably tell inside from outside -- trusting them either way risks a
+  // false "inside the range" (field-ops audit, Ali/Mahmoud 2026-11-30).
+  int _maxLocationAccuracyMeters = 30;
   int get baseMaxVisitMinutes => _baseVisitMinutes;
   int get closeRadiusMeters => _closeRadiusMeters;
   bool get closeRequiresLocation => _closeRequiresLocation;
@@ -55,6 +59,7 @@ class StoreVisitsController extends GetxController {
         _baseVisitMinutes = int.tryParse('${data['base_visit_minutes']}') ?? _baseVisitMinutes;
         _closeRadiusMeters = int.tryParse('${data['close_radius_m']}') ?? _closeRadiusMeters;
         _closeRequiresLocation = data['close_requires_location'] != false;
+        _maxLocationAccuracyMeters = int.tryParse('${data['max_location_accuracy_m']}') ?? _maxLocationAccuracyMeters;
         update();
       }
     } catch (e) {
@@ -1548,6 +1553,31 @@ class StoreVisitsController extends GetxController {
 
     final isEligibleForAutoExtension = (step == StorePipelineStep.negotiating || step == StorePipelineStep.contractSigned);
     if (isEligibleForAutoExtension && !_isAutoExtended) {
+      // Never extend silently -- ask the specialist first (field-ops audit,
+      // Ali/Mahmoud 2026-11-30: "no automatic extension").
+      _confirmAndExtendVisit(step);
+    } else {
+      update();
+    }
+  }
+
+  Future<void> _confirmAndExtendVisit(StorePipelineStep step) async {
+    if (_isAutoExtended) return;
+    final message = step == StorePipelineStep.contractSigned
+        ? 'extend_visit_confirm_contract'.trParams({'minutes': '$autoExtensionMinutes'})
+        : 'extend_visit_confirm_negotiation'.trParams({'minutes': '$autoExtensionMinutes'});
+    final confirmed = await Get.dialog<bool>(
+      AlertDialog(
+        title: Text('extend_visit_title'.tr),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Get.back(result: false), child: Text('cancel'.tr)),
+          ElevatedButton(onPressed: () => Get.back(result: true), child: Text('extend_visit_confirm_btn'.tr)),
+        ],
+      ),
+      barrierDismissible: false,
+    );
+    if (confirmed == true) {
       _applyAutoVisitExtension(step);
     } else {
       update();
@@ -1648,6 +1678,14 @@ class StoreVisitsController extends GetxController {
   bool _isInsideRadius(StoreVisitModel visit, Position pos) {
     if (pos.isMocked) {
       showCustomSnackBar('mock_location_detected'.tr, isError: true, showDuration: 4);
+      return false;
+    }
+    if (pos.accuracy > _maxLocationAccuracyMeters) {
+      showCustomSnackBar(
+        'location_accuracy_too_low'.trParams({'accuracy': pos.accuracy.round().toString()}),
+        isError: true,
+        showDuration: 5,
+      );
       return false;
     }
     if (visit.latitude == null || visit.longitude == null) return true;

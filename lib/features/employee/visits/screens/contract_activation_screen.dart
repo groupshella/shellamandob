@@ -733,12 +733,9 @@ class _ContractActivationScreenState extends State<ContractActivationScreen> {
       try {
         picked = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
       } catch (e) {
-        debugPrint('Stand photo camera error: $e. Falling back to gallery...');
-        try {
-          picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-        } catch (e2) {
-          debugPrint('Gallery fallback error: $e2');
-        }
+        // Camera only -- no gallery fallback (field-ops audit, Ali/Mahmoud
+        // 2026-11-30: proof photos must always come live from the camera).
+        debugPrint('Stand photo camera error: $e');
       }
 
       if (picked != null) {

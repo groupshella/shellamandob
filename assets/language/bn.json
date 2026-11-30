@@ -3728,5 +3728,12 @@
   "already_marketer_resend": "This person is already a marketer. The invite with their code is ready to resend",
   "shella_team_name": "Shella team",
   "invite_owner_whatsapp_msg": "Hello @name,\nThis is @specialist, growth specialist at Shella. It was great visiting you at @store.\n\nShella is a Saudi ordering and delivery platform that helps your store reach customers in your neighborhood and grow sales.\n\nHow to register your store:\n1- Download the Shella merchant app (Android):\n@android\n2- Sign up with your mobile number as the store owner.\n3- Add your store details: name, commercial registration, location and products or menu.\n4- If asked for a specialist code, enter: @code\n5- Once your details are reviewed, your store is activated and starts receiving orders.\n\nWebsite: @site\nFor any question or help with registration, message me on this number.",
-  "invite_staff_whatsapp_msg": "Hello @name,\nThis is @specialist from the Shella team. It was nice meeting you at @store.\n\nShella is an ordering and delivery platform, and your role matters: introduce customers to Shella and help them sign up, and earn a reward for every customer who registers through you, according to Shella's policy.\n\nHow to register:\n1- Download the Shella app:\nAndroid: @android\niPhone: @ios\n2- Sign in with your mobile number (you'll get a verification code).\n3- Enter the invite code: @code\n\nFor any question, message me on this number."
+  "invite_staff_whatsapp_msg": "Hello @name,\nThis is @specialist from the Shella team. It was nice meeting you at @store.\n\nShella is an ordering and delivery platform, and your role matters: introduce customers to Shella and help them sign up, and earn a reward for every customer who registers through you, according to Shella's policy.\n\nHow to register:\n1- Download the Shella app:\nAndroid: @android\niPhone: @ios\n2- Sign in with your mobile number (you'll get a verification code).\n3- Enter the invite code: @code\n\nFor any question, message me on this number.",
+  "extend_visit_title": "Extend Visit Time",
+  "extend_visit_confirm_contract": "You're at the contract-signing stage. Extend the visit by @minutes more minutes?",
+  "extend_visit_confirm_negotiation": "You're at the negotiation stage. Extend the visit by @minutes more minutes?",
+  "extend_visit_confirm_btn": "Yes, extend",
+  "contact_phone_invalid": "Invalid mobile number. It must be a Saudi mobile in the format 05XXXXXXXX.",
+  "contact_phone_duplicate": "This phone number is already saved for another contact at the same store.",
+  "location_accuracy_too_low": "GPS accuracy is currently too low (±@accuracy m) to confirm your location reliably. Wait a moment or move to an open area and try again."
 }
