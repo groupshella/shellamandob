@@ -21,7 +21,6 @@ import 'package:sixam_mart/theme/light_theme.dart';
 import 'package:sixam_mart/theme/dark_theme.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import 'package:sixam_mart/util/messages.dart';
-import 'package:sixam_mart/services/secure_token_loader.dart';
 import 'package:sixam_mart/services/edge_to_edge_service.dart';
 import 'package:sixam_mart/common/utils/app_logger.dart';
 import 'package:sixam_mart/common/security/certificate_pinning.dart';
@@ -251,17 +250,6 @@ Future<void> _initializeHeavyServices() async {
 /// Initialize non-critical services (fire and forget)
 /// These can fail without affecting app functionality
 void _initializeNonCriticalServices() {
-  // Run these in background without awaiting
-  Future.microtask(() async {
-    try {
-      // Secure tokens (payment integration)
-      await SecureTokenLoader.initialize();
-      if (kDebugMode) debugPrint('✅ Secure tokens loaded');
-    } catch (e) {
-      if (kDebugMode) debugPrint('⚠️ Secure tokens failed: $e');
-    }
-  });
-
   Future.microtask(() async {
     try {
       // Edge to edge UI
