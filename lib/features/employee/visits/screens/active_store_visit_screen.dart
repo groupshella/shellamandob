@@ -503,7 +503,8 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                     Text(
                       controller.isAutoExtended
                           ? 'max_visit_extended_badge'.tr
-                          : 'max_visit_duration_hint'.tr,
+                          : 'max_visit_duration_hint_minutes'.trParams(
+                              {'minutes': '${controller.baseMaxVisitMinutes}'}),
                       style: TextStyle(
                         fontFamily: 'Tajawal',
                         fontSize: 11,

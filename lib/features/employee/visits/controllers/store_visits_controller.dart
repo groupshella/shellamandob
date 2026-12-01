@@ -1026,8 +1026,8 @@ class StoreVisitsController extends GetxController {
       _frontPhotoCapturedTime = visit.frontImagePath != null ? DateTime.now() : null;
       _insidePhotoCapturedTime = visit.insideImagePath != null ? DateTime.now() : null;
 
-      _isAutoExtended = visit.isExtended;
-      _extensionMinutes = visit.extendedMinutes;
+      _isAutoExtended = visitExtensionEnabled && visit.isExtended;
+      _extensionMinutes = visitExtensionEnabled ? visit.extendedMinutes : 0;
 
       final diff = now.difference(startedAt).inSeconds;
       _elapsedVisitSeconds = diff < 0 ? 0 : diff;
@@ -1442,11 +1442,16 @@ class StoreVisitsController extends GetxController {
     _selectedFollowUpDate = visit.nextFollowUpDate;
     commitmentsController.text = visit.nextFollowUpCommitments ?? '';
 
-    _isAutoExtended = visit.isExtended ||
-        visit.extendedMinutes > 0 ||
-        visit.pipelineStep == StorePipelineStep.negotiating ||
-        visit.pipelineStep == StorePipelineStep.contractSigned;
-    _extensionMinutes = visit.extendedMinutes > 0 ? visit.extendedMinutes : (_isAutoExtended ? autoExtensionMinutes : 0);
+    // Extension is disabled (Ali 2026-12-01: hard 20-minute cap) -> the stage
+    // alone must never add minutes to the timer on the device.
+    _isAutoExtended = visitExtensionEnabled &&
+        (visit.isExtended ||
+            visit.extendedMinutes > 0 ||
+            visit.pipelineStep == StorePipelineStep.negotiating ||
+            visit.pipelineStep == StorePipelineStep.contractSigned);
+    _extensionMinutes = !visitExtensionEnabled
+        ? 0
+        : (visit.extendedMinutes > 0 ? visit.extendedMinutes : (_isAutoExtended ? autoExtensionMinutes : 0));
 
     final now = DateTime.now();
     final startedAt = visit.startedAt ?? now;

@@ -3737,5 +3737,6 @@
   "contact_phone_duplicate": "This phone number is already saved for another contact at the same store.",
   "location_accuracy_too_low": "GPS accuracy is currently too low (±@accuracy m) to confirm your location reliably. Wait a moment or move to an open area and try again.",
   "location_required_for_attendance": "Turn on location (GPS) so we can confirm you are inside your work area, then try again.",
-  "auto_extension_hint": "A visit lasts 20 minutes at most, with no extension."
+  "auto_extension_hint": "A visit lasts 20 minutes at most, with no extension.",
+  "max_visit_duration_hint_minutes": "ভিজিটের সর্বোচ্চ সময় @minutes মিনিট, সময় বাড়ানো যাবে না"
 }
