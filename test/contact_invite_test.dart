@@ -61,4 +61,10 @@ void main() {
     expect(m.visitStoreName, 'محل');
     expect(StoreContactModel.fromJson({'name': 'x', 'phone': '05', 'invite_count': 1}).onboardingStatus, 'invited');
   });
+
+  test('marketer invite points to the official marketer-app page, not the unpublished Play id', () {
+    final msg = StoreVisitsController().buildInviteMessage(contact('marketer'), code: 'SH1');
+    expect(msg, contains('https://shellafood.com/marketer-app'));
+    expect(msg, isNot(contains('com.food.shala.marketer')));
+  });
 }

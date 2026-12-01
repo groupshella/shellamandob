@@ -46,7 +46,26 @@ class _AttendanceGeofenceMapWidgetState extends State<AttendanceGeofenceMapWidge
         final isChecking = controller.geofenceStatus == GeofenceStatus.checking;
         final radius = zone?.radiusMeters ?? 1000.0;
 
-        final Set<Circle> circles = {
+        // Real launch-area boundaries (or the zone polygon) instead of a circle.
+        final areaColor = isChecking ? Colors.grey : (isInside ? _primaryGreen : _errorRed);
+        final List<List<LatLng>> areaShapes = zone == null
+            ? const []
+            : (zone.launchAreas.isNotEmpty
+                ? zone.launchAreas.map((a) => a.polygon.map((p) => LatLng(p.latitude, p.longitude)).toList()).toList()
+                : (zone.polygon.length >= 3
+                    ? [zone.polygon.map((p) => LatLng(p.latitude, p.longitude)).toList()]
+                    : const []));
+        final Set<Polygon> polygons = {
+          for (int i = 0; i < areaShapes.length; i++)
+            Polygon(
+              polygonId: PolygonId('work_area_$i'),
+              points: areaShapes[i],
+              fillColor: areaColor.withValues(alpha: 0.12),
+              strokeColor: areaColor,
+              strokeWidth: 2,
+            ),
+        };
+        final Set<Circle> circles = areaShapes.isNotEmpty ? <Circle>{} : {
           Circle(
             circleId: const CircleId('geofence_circle'),
             center: zoneLatLng,
@@ -123,6 +142,7 @@ class _AttendanceGeofenceMapWidgetState extends State<AttendanceGeofenceMapWidge
                     zoom: 14.8,
                   ),
                   circles: circles,
+                  polygons: polygons,
                   markers: markers,
                   myLocationEnabled: true,
                   myLocationButtonEnabled: false,
@@ -162,7 +182,9 @@ class _AttendanceGeofenceMapWidgetState extends State<AttendanceGeofenceMapWidge
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${zone?.name ?? 'work_zone_label'.tr} (${radius.toInt()}${'meter_unit'.tr})',
+                          areaShapes.isNotEmpty
+                              ? (zone?.displayName ?? 'work_zone_label'.tr)
+                              : '${zone?.name ?? 'work_zone_label'.tr} (${radius.toInt()}${'meter_unit'.tr})',
                           style: TextStyle(
                             fontFamily: 'Tajawal',
                             fontSize: 12,

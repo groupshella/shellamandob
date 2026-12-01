@@ -31,6 +31,8 @@ class StoreVisitsController extends GetxController {
   // value; this is only the fallback when it doesn't.
   static const int dailyTargetVisits = 16;
   static const int autoExtensionMinutes = 30;
+  /// Visit extension is disabled by management (20-minute cap).
+  static const bool visitExtensionEnabled = false;
 
   // Visit rules come from the server (business_settings, editable by admin);
   // these are only the fallbacks until GET marketer/visit-rules answers.
@@ -1551,14 +1553,17 @@ class StoreVisitsController extends GetxController {
     _selectedPipelineStep = step;
     registerActivity();
 
-    final isEligibleForAutoExtension = (step == StorePipelineStep.negotiating || step == StorePipelineStep.contractSigned);
-    if (isEligibleForAutoExtension && !_isAutoExtended) {
-      // Never extend silently -- ask the specialist first (field-ops audit,
-      // Ali/Mahmoud 2026-11-30: "no automatic extension").
-      _confirmAndExtendVisit(step);
-    } else {
-      update();
+    // Management decision 2026-12-01: a visit is 20 minutes max with NO
+    // extension (not even with confirmation) -- the server rejects
+    // /extend with VISIT_EXTENSION_DISABLED, so the prompt is not offered.
+    if (visitExtensionEnabled) {
+      final isEligibleForAutoExtension = (step == StorePipelineStep.negotiating || step == StorePipelineStep.contractSigned);
+      if (isEligibleForAutoExtension && !_isAutoExtended) {
+        _confirmAndExtendVisit(step);
+        return;
+      }
     }
+    update();
   }
 
   Future<void> _confirmAndExtendVisit(StorePipelineStep step) async {
@@ -2385,6 +2390,9 @@ class StoreVisitsController extends GetxController {
 
   static const String _merchantAppAndroid = 'https://play.google.com/store/apps/details?id=com.captain.shala';
   static const String _shellaWebsite = 'https://shellafood.com';
+  // Official marketer-app page (APK until the Play listing is live, then it
+  // redirects there) -- the Play id com.food.shala.marketer is not published.
+  static const String _marketerAppPage = 'https://shellafood.com/marketer-app';
   static const String _waPackage = 'com.whatsapp';
   static const String _waBusinessPackage = 'com.whatsapp.w4b';
 
@@ -2446,7 +2454,7 @@ class StoreVisitsController extends GetxController {
             {...params, 'android': _driverAppAndroid, 'ios': _driverAppIos});
       case 'marketer':
         return _trIn('invite_marketer_whatsapp_msg', contact.preferredLanguage,
-            {...params, 'android': _customerAppAndroid, 'ios': _customerAppIos});
+            {...params, 'android': _marketerAppPage, 'ios': _marketerAppPage});
       default:
         return _trIn('invite_staff_whatsapp_msg', contact.preferredLanguage,
             {...params, 'android': _customerAppAndroid, 'ios': _customerAppIos});

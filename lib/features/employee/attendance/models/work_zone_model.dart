@@ -4,6 +4,46 @@ class WorkZonePolygonPoint {
   const WorkZonePolygonPoint(this.latitude, this.longitude);
 }
 
+/// A real neighborhood boundary inside a zone (launch phase: Tuwaiq,
+/// Al-Uraija). When a zone has launch areas, the marketer must be inside one.
+class WorkZoneArea {
+  final String name;
+  final List<WorkZonePolygonPoint> polygon;
+  const WorkZoneArea(this.name, this.polygon);
+}
+
+/// Ray-casting point-in-polygon (lat/lng treated as planar; fine at city scale).
+bool workZonePointInPolygon(double lat, double lng, List<WorkZonePolygonPoint> poly) {
+  if (poly.length < 3) return false;
+  bool inside = false;
+  for (int i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    final yi = poly[i].latitude, xi = poly[i].longitude;
+    final yj = poly[j].latitude, xj = poly[j].longitude;
+    if ((yi > lat) != (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+List<WorkZonePolygonPoint> _parseGeoJsonPolygon(dynamic raw) {
+  if (raw is Map && raw['type'] == 'Polygon') {
+    final coords = raw['coordinates'];
+    if (coords is List && coords.isNotEmpty && coords.first is List) {
+      // GeoJSON order is [lng, lat] -> flip to LatLng(lat, lng).
+      return (coords.first as List)
+          .whereType<List>()
+          .where((pt) => pt.length >= 2)
+          .map((pt) => WorkZonePolygonPoint(
+                double.tryParse('${pt[1]}') ?? 0,
+                double.tryParse('${pt[0]}') ?? 0,
+              ))
+          .toList();
+    }
+  }
+  return const [];
+}
+
 class WorkZoneModel {
   final int id;
   final String name;
@@ -14,6 +54,7 @@ class WorkZoneModel {
   final double radiusMeters;
   final bool isAvailable;
   final List<WorkZonePolygonPoint> polygon;
+  final List<WorkZoneArea> launchAreas;
 
   const WorkZoneModel({
     required this.id,
@@ -25,7 +66,22 @@ class WorkZoneModel {
     this.radiusMeters = 1000,
     this.isAvailable = true,
     this.polygon = const [],
+    this.launchAreas = const [],
   });
+
+  /// Inside the work zone: launch areas when present (real neighborhood
+  /// boundaries), else the zone polygon, else the legacy radius circle.
+  bool containsPoint(double lat, double lng, {required double distanceToCenterMeters}) {
+    if (launchAreas.isNotEmpty) {
+      return launchAreas.any((a) => workZonePointInPolygon(lat, lng, a.polygon));
+    }
+    if (polygon.length >= 3) return workZonePointInPolygon(lat, lng, polygon);
+    return distanceToCenterMeters <= radiusMeters;
+  }
+
+  /// "غرب الرياض (طويق، العريجاء)" when launch areas exist.
+  String get displayName =>
+      launchAreas.isEmpty ? name : '$name (${launchAreas.map((a) => a.name).join('، ')})';
 
   WorkZoneModel copyWith({
     int? id,
@@ -48,6 +104,7 @@ class WorkZoneModel {
       radiusMeters: radiusMeters ?? this.radiusMeters,
       isAvailable: isAvailable ?? this.isAvailable,
       polygon: polygon ?? this.polygon,
+      launchAreas: launchAreas,
     );
   }
 
@@ -88,6 +145,11 @@ class WorkZoneModel {
       radiusMeters: double.tryParse('${json['radius_meters'] ?? json['radius'] ?? 1200}') ?? 1200,
       isAvailable: json['is_available'] is bool ? json['is_available'] as bool : true,
       polygon: parsedPolygon,
+      launchAreas: (json['launch_areas'] is List ? json['launch_areas'] as List : const [])
+          .whereType<Map>()
+          .map((a) => WorkZoneArea((a['name'] ?? '').toString(), _parseGeoJsonPolygon(a['polygon'])))
+          .where((a) => a.polygon.length >= 3)
+          .toList(),
     );
   }
 

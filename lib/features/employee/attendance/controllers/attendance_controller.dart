@@ -26,7 +26,10 @@ class AttendanceController extends GetxController implements GetxService {
   int currentStep = 0;
 
   // Geofence & Location
-  GeofenceStatus geofenceStatus = GeofenceStatus.inside;
+  // Never assume 'inside': the screen used to show it before any check ran.
+  GeofenceStatus geofenceStatus = GeofenceStatus.checking;
+  bool _geofenceCheckInFlight = false;
+  bool hasRealLocation = false;
   LatLng? userLocation;
   bool isLoadingLocation = false;
   bool pendingSupervisorApproval = false;
@@ -154,13 +157,16 @@ class AttendanceController extends GetxController implements GetxService {
           ),
         );
         userLocation = LatLng(position.latitude, position.longitude);
+        hasRealLocation = true;
       } else {
+        hasRealLocation = false;
         userLocation ??= LatLng(
           selectedZone?.latitude ?? 24.7136,
           selectedZone?.longitude ?? 46.6753,
         );
       }
     } catch (_) {
+      hasRealLocation = false;
       userLocation ??= LatLng(
         selectedZone?.latitude ?? 24.7136,
         selectedZone?.longitude ?? 46.6753,
@@ -189,26 +195,52 @@ class AttendanceController extends GetxController implements GetxService {
     update();
   }
 
-  Future<void> checkGeofence() async {
+  /// Marks the location step as not yet verified (call before opening it).
+  void resetGeofence() {
     geofenceStatus = GeofenceStatus.checking;
     update();
-    await fetchUserLocation();
-    await Future.delayed(const Duration(milliseconds: 600));
+  }
 
-    if (userLocation != null && selectedZone != null) {
-      final distance = Geolocator.distanceBetween(
-        userLocation!.latitude,
-        userLocation!.longitude,
-        selectedZone!.latitude,
-        selectedZone!.longitude,
-      );
-      geofenceStatus = distance <= selectedZone!.radiusMeters
-          ? GeofenceStatus.inside
-          : GeofenceStatus.outside;
-    } else {
-      geofenceStatus = GeofenceStatus.inside;
+  /// Runs the check once if it hasn't run yet for this screen visit.
+  void ensureGeofenceChecked() {
+    if (geofenceStatus == GeofenceStatus.checking && !_geofenceCheckInFlight) {
+      checkGeofence();
     }
+  }
+
+  Future<void> checkGeofence() async {
+    if (_geofenceCheckInFlight) return;
+    _geofenceCheckInFlight = true;
+    geofenceStatus = GeofenceStatus.checking;
     update();
+    try {
+      if (selectedZone == null || selectedZone!.launchAreas.isEmpty && selectedZone!.polygon.isEmpty) {
+        await loadZones();
+      }
+      await fetchUserLocation();
+
+      final zone = selectedZone;
+      if (zone == null || userLocation == null || !hasRealLocation) {
+        // No real GPS fix -> presence can't be confirmed. (Previously this fell
+        // back to the zone centre and reported "inside".)
+        geofenceStatus = GeofenceStatus.outside;
+        if (!hasRealLocation) showCustomSnackBar('location_required_for_attendance'.tr, isError: true);
+      } else {
+        final distance = Geolocator.distanceBetween(
+          userLocation!.latitude,
+          userLocation!.longitude,
+          zone.latitude,
+          zone.longitude,
+        );
+        geofenceStatus = zone.containsPoint(userLocation!.latitude, userLocation!.longitude,
+                distanceToCenterMeters: distance)
+            ? GeofenceStatus.inside
+            : GeofenceStatus.outside;
+      }
+    } finally {
+      _geofenceCheckInFlight = false;
+      update();
+    }
   }
 
   void simulateOutsideGeofence() {

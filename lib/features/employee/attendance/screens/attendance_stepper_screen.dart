@@ -183,6 +183,7 @@ class AttendanceStepperScreen extends StatelessWidget {
 
   // STEP 1: الموقع والجغرافيا (Geofence View)
   Widget _buildGeofenceStep(BuildContext context, AttendanceController controller, bool isDark) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.ensureGeofenceChecked());
     final isInside = controller.geofenceStatus == GeofenceStatus.inside;
     final textDark = isDark ? Colors.white : _darkText;
     final textSub = isDark ? const Color(0xFF9CA3AF) : _subText;

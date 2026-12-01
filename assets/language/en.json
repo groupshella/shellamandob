@@ -1822,7 +1822,7 @@
   "auto_visit_extension_success": "Visit time automatically extended (+30 min)",
   "auto_visit_extended_negotiation": "Visit time automatically extended (+30 min) for negotiation stage",
   "auto_visit_extended_contract": "Visit time automatically extended (+30 min) for contract signing stage",
-  "auto_extension_hint": "Visit duration is automatically extended by 30 mins during negotiation or contract signing",
+  "auto_extension_hint": "A visit lasts 20 minutes at most, with no extension.",
   "max_visit_extended_badge": "Auto-extended (+30 min) • Max duration 60 mins",
   "place_order": "Place Order",
   "place_your_address_to_discover_services": "Set your address to discover our services easily",
@@ -4275,7 +4275,7 @@
   "next_follow_up_label": "Next follow-up",
   "contact_save_failed": "Contact was not saved. Check your connection and try again.",
   "invite_driver_to_app": "Invite to the Captain Shella app",
-  "invite_marketer_whatsapp_msg": "Hello @name,\nThis is @specialist from the Shella team. You are now registered as a Shella marketer.\n\nHow you benefit:\nShare your code with customers and stores, and earn a commission for every valid sign-up through you, according to Shella's policy.\n\nHow to sign in:\n1- Download the Shella app:\nAndroid: @android\niPhone: @ios\n2- Sign in with your mobile number @phone (you'll get a verification code).\n3- Your code: @code\n\nFor any question, message me on this number.",
+  "invite_marketer_whatsapp_msg": "Hello @name,\nThis is @specialist from the Shella team. You are now registered as a Shella marketer.\n\nHow you benefit:\nShare your code with customers and stores, and earn a commission for every valid sign-up through you, according to Shella's policy.\n\nHow to sign in:\n1- Download the Shella Marketer app from the official link (Android):\n@android\n2- Sign in with your mobile number @phone (you'll get a verification code).\n3- Your code: @code\n\nFor any question, message me on this number.",
   "invite_driver_whatsapp_msg": "Hello @name,\nThis is @specialist from the Shella team. We invite you to join Shella as a delivery driver.\n\nHow to join:\n1- Download the Captain Shella app:\nAndroid: @android\niPhone: @ios\n2- Sign up with your mobile number and complete the required details and documents in the app (ID or iqama, driving licence, vehicle details).\n3- When registering, enter the marketer code: @code\n4- Once your application is approved, you can receive orders and start working.\n\nFor any question, message me on this number.",
   "whatsapp_open_failed": "Could not open WhatsApp",
   "location_required_to_close_visit": "Turn on location to close the visit from inside the store.",
@@ -4334,5 +4334,6 @@
   "extend_visit_confirm_btn": "Yes, extend",
   "contact_phone_invalid": "Invalid mobile number. It must be a Saudi mobile in the format 05XXXXXXXX.",
   "contact_phone_duplicate": "This phone number is already saved for another contact at the same store.",
-  "location_accuracy_too_low": "GPS accuracy is currently too low (±@accuracy m) to confirm your location reliably. Wait a moment or move to an open area and try again."
+  "location_accuracy_too_low": "GPS accuracy is currently too low (±@accuracy m) to confirm your location reliably. Wait a moment or move to an open area and try again.",
+  "location_required_for_attendance": "Turn on location (GPS) so we can confirm you are inside your work area, then try again."
 }

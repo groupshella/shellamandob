@@ -190,7 +190,8 @@ class SelectWorkZoneScreen extends StatelessWidget {
                                 ? null
                                 : () {
                                     if (controller.isZoneLocked) {
-                                      Get.to(() => const AttendanceStepperScreen());
+                                      Get.find<AttendanceController>().resetGeofence();
+                              Get.to(() => const AttendanceStepperScreen());
                                     } else {
                                       _showZoneLockModal(context, controller);
                                     }
@@ -315,6 +316,7 @@ class SelectWorkZoneScreen extends StatelessWidget {
                           await attCtrl.lockZoneApi(
                             onSuccess: () {
                               Navigator.of(ctx).pop();
+                              Get.find<AttendanceController>().resetGeofence();
                               Get.to(() => const AttendanceStepperScreen());
                             },
                             onError: (error) {
