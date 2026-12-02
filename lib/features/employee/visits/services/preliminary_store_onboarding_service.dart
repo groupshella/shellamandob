@@ -70,12 +70,12 @@ class PreliminaryStoreOnboardingService {
     return null;
   }
 
-  Future<Response> issueMerchantClaimToken({
+  Future<Map<String, dynamic>?> issueMerchantClaimToken({
     required int storeId,
     String? intendedPhone,
     int ttlHours = 48,
-  }) {
-    return apiClient.postData(
+  }) async {
+    final res = await apiClient.postData(
       AppConstants.marketerPreliminaryStoreClaimTokenUri(storeId),
       <String, dynamic>{
         if (intendedPhone != null && intendedPhone.trim().isNotEmpty)
@@ -84,18 +84,40 @@ class PreliminaryStoreOnboardingService {
       },
       handleError: false,
     );
+    if ((res.statusCode == 200 || res.statusCode == 201) && res.body is Map) {
+      final data = res.body['data'];
+      if (data is Map) {
+        return Map<String, dynamic>.from(data);
+      }
+    }
+    return null;
   }
 
-  Future<Response> markStoreContracted({
+  Future<PreliminaryStoreQrModel?> markStoreContracted({
     required int storeId,
     String? reason,
-  }) {
-    return apiClient.postData(
+    String? commercialRegistrationNumber,
+    bool contractSignedConfirmed = true,
+  }) async {
+    final res = await apiClient.postData(
       AppConstants.marketerPreliminaryStoreContractUri(storeId),
       <String, dynamic>{
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+        if (commercialRegistrationNumber != null &&
+            commercialRegistrationNumber.trim().isNotEmpty)
+          'commercial_registration_number': commercialRegistrationNumber.trim(),
+        'contract_signed_confirmed': contractSignedConfirmed,
       },
       handleError: false,
     );
+    if (res.statusCode == 200 && res.body is Map) {
+      final data = res.body['data'];
+      if (data is Map && data['unified_qr'] is Map) {
+        return PreliminaryStoreQrModel.fromJson(
+          Map<String, dynamic>.from(data['unified_qr'] as Map),
+        );
+      }
+    }
+    return null;
   }
 }

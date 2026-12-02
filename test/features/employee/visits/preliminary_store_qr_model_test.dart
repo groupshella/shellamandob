@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sixam_mart/features/employee/services/offline_visit_storage_service.dart';
 import 'package:sixam_mart/features/employee/visits/models/preliminary_store_qr_model.dart';
 
 void main() {
@@ -48,5 +50,33 @@ void main() {
     expect(conflict.duplicateDetected, true);
     expect(conflict.potentialDuplicates.length, 1);
     expect(conflict.potentialDuplicates.first['id'], 9501);
+  });
+
+  test('OfflineVisitStorageService persists preliminary store and reuses exact idempotency_key across restarts', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+
+    final key1 = await OfflineVisitStorageService.getOrCreatePreliminaryIdempotencyKey('visit-42');
+    await OfflineVisitStorageService.savePendingPreliminaryStore(
+      PendingPreliminaryStoreItem(
+        idempotencyKey: key1,
+        visitKey: 'visit-42',
+        name: 'Offline Cafe',
+        moduleId: 6,
+        zoneId: 2,
+        phone: '0501234567',
+      ),
+    );
+
+    final key2 = await OfflineVisitStorageService.getOrCreatePreliminaryIdempotencyKey('visit-42');
+    final pending = await OfflineVisitStorageService.getPendingPreliminaryStores();
+
+    expect(key2, equals(key1));
+    expect(pending.length, 1);
+    expect(pending.first.idempotencyKey, equals(key1));
+    expect(pending.first.name, 'Offline Cafe');
+
+    await OfflineVisitStorageService.removePendingPreliminaryStore(key1);
+    final afterSync = await OfflineVisitStorageService.getPendingPreliminaryStores();
+    expect(afterSync, isEmpty);
   });
 }
