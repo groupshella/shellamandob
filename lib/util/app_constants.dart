@@ -244,6 +244,10 @@ class AppConstants {
   static const String marketerNotClosingReasonsUri = '/api/v1/customer/marketer/not-closing-reasons';
   static const String marketerVisitsStoreUri = '/api/v1/customer/marketer/visits/store';
   static const String marketerBranchCheckZoneUri = '/api/v1/customer/marketer/visits/branches/check-zone';
+  static const String marketerPreliminaryStoresUri = '/api/v1/customer/marketer/preliminary-stores';
+  static String marketerPreliminaryStoreQrUri(int storeId) => '/api/v1/customer/marketer/preliminary-stores/$storeId/unified-qr';
+  static String marketerPreliminaryStoreClaimTokenUri(int storeId) => '/api/v1/customer/marketer/preliminary-stores/$storeId/claim-token';
+  static String marketerPreliminaryStoreContractUri(int storeId) => '/api/v1/customer/marketer/preliminary-stores/$storeId/contract';
   static const String marketerDriverLeadsUri = '/api/v1/customer/marketer/drivers';
   static const String marketerLogisticCompaniesUri = '/api/v1/customer/marketer/logistic-companies';
   static const String contractActivationUri = '/api/v1/customer/marketer/contracts';
