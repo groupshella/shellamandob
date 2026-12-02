@@ -293,15 +293,21 @@ class OfflineVisitStorageService {
     return generated;
   }
 
-  static Future<List<PendingPreliminaryStoreItem>> getPendingPreliminaryStores() async {
+  static Future<List<PendingPreliminaryStoreItem>> getPendingPreliminaryStores({
+    String? ownerUserId,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prelimStorageKey);
       if (raw == null || raw.isEmpty) return [];
       final List<dynamic> decoded = jsonDecode(raw) as List<dynamic>;
-      return decoded
+      final all = decoded
           .map((e) => PendingPreliminaryStoreItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
+      if (ownerUserId != null && ownerUserId.isNotEmpty) {
+        return all.where((e) => e.ownerUserId == ownerUserId).toList();
+      }
+      return all;
     } catch (e) {
       debugPrint('❌ [OfflineVisitStorageService] getPendingPreliminaryStores error: $e');
       return [];
@@ -337,6 +343,7 @@ class OfflineVisitStorageService {
 class PendingPreliminaryStoreItem {
   final String idempotencyKey;
   final String visitKey;
+  final String ownerUserId;
   final String name;
   final int moduleId;
   final int zoneId;
@@ -351,6 +358,7 @@ class PendingPreliminaryStoreItem {
   const PendingPreliminaryStoreItem({
     required this.idempotencyKey,
     required this.visitKey,
+    this.ownerUserId = '',
     required this.name,
     required this.moduleId,
     required this.zoneId,
@@ -366,6 +374,7 @@ class PendingPreliminaryStoreItem {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'idempotency_key': idempotencyKey,
     'visit_key': visitKey,
+    'owner_user_id': ownerUserId,
     'name': name,
     'module_id': moduleId,
     'zone_id': zoneId,
@@ -382,6 +391,7 @@ class PendingPreliminaryStoreItem {
     return PendingPreliminaryStoreItem(
       idempotencyKey: (json['idempotency_key'] ?? '').toString(),
       visitKey: (json['visit_key'] ?? '').toString(),
+      ownerUserId: (json['owner_user_id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       moduleId: int.tryParse('${json['module_id'] ?? 6}') ?? 6,
       zoneId: int.tryParse('${json['zone_id'] ?? 2}') ?? 2,

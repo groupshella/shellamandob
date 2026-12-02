@@ -79,4 +79,26 @@ void main() {
     final afterSync = await OfflineVisitStorageService.getPendingPreliminaryStores();
     expect(afterSync, isEmpty);
   });
+
+  test('OfflineVisitStorageService isolates pending preliminary stores by authenticated ownerUserId', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+
+    await OfflineVisitStorageService.savePendingPreliminaryStore(
+      const PendingPreliminaryStoreItem(
+        idempotencyKey: 'user-a-key',
+        visitKey: 'visit-100',
+        ownerUserId: '1328',
+        name: 'GS A Store',
+        moduleId: 6,
+        zoneId: 2,
+      ),
+    );
+
+    final forUserA = await OfflineVisitStorageService.getPendingPreliminaryStores(ownerUserId: '1328');
+    final forUserB = await OfflineVisitStorageService.getPendingPreliminaryStores(ownerUserId: '9999');
+
+    expect(forUserA.length, 1);
+    expect(forUserA.first.name, 'GS A Store');
+    expect(forUserB, isEmpty);
+  });
 }
