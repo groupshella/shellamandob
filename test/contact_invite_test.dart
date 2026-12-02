@@ -23,8 +23,9 @@ void main() {
   test('each role gets its own invitation kind', () {
     expect(StoreVisitsController.inviteKindForRole('owner'), 'owner');
     expect(StoreVisitsController.inviteKindForRole('manager'), 'owner');
-    expect(StoreVisitsController.inviteKindForRole('cashier'), 'staff');
-    expect(StoreVisitsController.inviteKindForRole('worker'), 'staff');
+    expect(StoreVisitsController.inviteKindForRole('cashier'), 'marketer');
+    expect(StoreVisitsController.inviteKindForRole('worker'), 'marketer');
+    expect(StoreVisitsController.inviteKindForRole('other'), 'staff');
     expect(StoreVisitsController.inviteKindForRole('driver'), 'driver');
     expect(StoreVisitsController.inviteKindForRole('marketer'), 'marketer');
   });
@@ -38,9 +39,11 @@ void main() {
     expect(msg, isNot(contains('@')));
   });
 
-  test('cashier invite uses the Shella app, driver invite the Captain app', () {
+  test('cashier/worker invite uses the marketer app page, driver invite the Captain app', () {
     final c = StoreVisitsController();
-    expect(c.buildInviteMessage(contact('cashier'), code: 'A'), contains('com.food.shala'));
+    expect(c.buildInviteMessage(contact('cashier'), code: 'A'), contains('shellafood.com/marketer-app'));
+    expect(c.buildInviteMessage(contact('worker'), code: 'A'), contains('shellafood.com/marketer-app'));
+    expect(c.buildInviteMessage(contact('other'), code: 'A'), contains('com.food.shala'));
     expect(c.buildInviteMessage(contact('driver'), code: 'A'), contains('com.delivery.shala'));
   });
 

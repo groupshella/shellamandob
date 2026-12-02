@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 import 'package:sixam_mart/api/api_client.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import '../models/store_visit_model.dart';
+import 'visit_draft_store.dart';
 import '../models/marketer_lead_model.dart';
 import '../models/store_contact_model.dart';
 import '../models/merchant_promo_model.dart';
@@ -143,6 +144,7 @@ class StoreVisitsController extends GetxController {
       clearCrVerification();
     }
     update();
+    _scheduleVisitDraftSave();
   }
 
   void _loadCrRefusal(StoreVisitModel visit) {
@@ -528,6 +530,7 @@ class StoreVisitsController extends GetxController {
   void onInit() {
     super.onInit();
     loadVisitRules();
+    _attachVisitDraftListeners();
     loadVisits();
     loadRewardSettings();
     loadMerchantPromos();
@@ -787,8 +790,96 @@ class StoreVisitsController extends GetxController {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Auto-save of the in-progress visit form. Everything typed is kept on the
+  // device per visit and restored when the visit is resumed, so closing the
+  // app mid-visit no longer loses the manager name / CR / notes.
+  // ---------------------------------------------------------------------------
+  Timer? _draftSaveTimer;
+  bool _restoringDraft = false;
+
+  Map<String, TextEditingController> get _draftFields => {
+        'store_name': storeNameController,
+        'manager_name': managerNameController,
+        'phone': phoneController,
+        'openings': openingsController,
+        'cr_number': crNumberController,
+        'cr_refused_reason': crRefusedReasonController,
+        'visit_notes': visitNotesController,
+        'decision_maker_name': decisionMakerNameController,
+        'decision_maker_phone': decisionMakerPhoneController,
+        'commitments': commitmentsController,
+        'other_reason': otherReasonController,
+        'obstacles': obstaclesController,
+        'confidential_notes': confidentialNotesController,
+      };
+
+  void _attachVisitDraftListeners() {
+    for (final c in _draftFields.values) {
+      c.addListener(_scheduleVisitDraftSave);
+    }
+  }
+
+  void _scheduleVisitDraftSave() {
+    if (_restoringDraft || _activeVisit == null) return;
+    _draftSaveTimer?.cancel();
+    _draftSaveTimer = Timer(const Duration(milliseconds: 600), saveVisitDraftNow);
+  }
+
+  /// Also called when the app goes to background, so nothing is lost.
+  Future<void> saveVisitDraftNow() async {
+    final visit = _activeVisit;
+    if (visit == null) return;
+    final values = <String, dynamic>{
+      for (final e in _draftFields.entries) e.key: e.value.text,
+      'cr_refused': _crRefused,
+      'contact_refused': _contactRefused,
+      'front_image_path': _frontImagePath,
+      'inside_image_path': _insideImagePath,
+    };
+    try {
+      await VisitDraftStore.save(visit.id, values);
+    } catch (e) {
+      debugPrint('[StoreVisitsController] draft save failed: $e');
+    }
+  }
+
+  Future<void> _restoreVisitDraft(String visitId) async {
+    Map<String, dynamic>? draft;
+    try {
+      draft = await VisitDraftStore.load(visitId);
+    } catch (_) {
+      draft = null;
+    }
+    if (draft == null || _activeVisit?.id != visitId) return;
+    _restoringDraft = true;
+    try {
+      _draftFields.forEach((key, controller) {
+        final v = draft![key];
+        if (v is String && v.trim().isNotEmpty && controller.text != v) controller.text = v;
+      });
+      if (draft['cr_refused'] == true) _crRefused = true;
+      if (draft['contact_refused'] == true) _contactRefused = true;
+      // Only reuse photos that still exist on this device.
+      final front = draft['front_image_path'];
+      if (front is String && front.isNotEmpty && File(front).existsSync()) {
+        _frontImagePath = front;
+        _frontPhotoCapturedTime ??= DateTime.now();
+      }
+      final inside = draft['inside_image_path'];
+      if (inside is String && inside.isNotEmpty && File(inside).existsSync()) {
+        _insideImagePath = inside;
+        _insidePhotoCapturedTime ??= DateTime.now();
+      }
+    } finally {
+      _restoringDraft = false;
+    }
+    update();
+  }
+
   @override
   void onClose() {
+    _draftSaveTimer?.cancel();
     _visitTimer?.cancel();
     storeNameController.dispose();
     managerNameController.dispose();
@@ -1041,6 +1132,7 @@ class StoreVisitsController extends GetxController {
 
       _startVisitTimer();
       update();
+      _restoreVisitDraft(visit.id);
 
       // Call backend API with safety check
       if (Get.isRegistered<ApiClient>()) {
@@ -1466,6 +1558,7 @@ class StoreVisitsController extends GetxController {
 
     _startVisitTimer();
     update();
+    _restoreVisitDraft(visit.id);
   }
 
   void _startVisitTimer() {
@@ -1734,6 +1827,7 @@ class StoreVisitsController extends GetxController {
   void setContactRefused(bool value) {
     _contactRefused = value;
     update();
+    _scheduleVisitDraftSave();
   }
 
   // Anti-spoofing live camera capture (strictly camera, no gallery)
@@ -1759,7 +1853,7 @@ class StoreVisitsController extends GetxController {
       if (photo != null) {
         _frontImagePath = photo.path;
         _frontPhotoCapturedTime = DateTime.now();
-        update();
+        update(); _scheduleVisitDraftSave();
       }
     } catch (e) {
       debugPrint('Front photo capture camera error: $e. Falling back to gallery...');
@@ -1773,7 +1867,7 @@ class StoreVisitsController extends GetxController {
         if (photo != null) {
           _frontImagePath = photo.path;
           _frontPhotoCapturedTime = DateTime.now();
-          update();
+          update(); _scheduleVisitDraftSave();
         }
       } catch (e2) {
         debugPrint('Gallery fallback error: $e2');
@@ -1795,7 +1889,7 @@ class StoreVisitsController extends GetxController {
       if (photo != null) {
         _insideImagePath = photo.path;
         _insidePhotoCapturedTime = DateTime.now();
-        update();
+        update(); _scheduleVisitDraftSave();
       }
     } catch (e) {
       debugPrint('Inside photo capture camera error: $e. Falling back to gallery...');
@@ -1809,7 +1903,7 @@ class StoreVisitsController extends GetxController {
         if (photo != null) {
           _insideImagePath = photo.path;
           _insidePhotoCapturedTime = DateTime.now();
-          update();
+          update(); _scheduleVisitDraftSave();
         }
       } catch (e2) {
         debugPrint('Gallery fallback error: $e2');
@@ -2048,6 +2142,7 @@ class StoreVisitsController extends GetxController {
         );
 
         if (res.statusCode == 200) {
+          VisitDraftStore.clear(finishedVisitId);
           showCustomSnackBar(
             'تم توثيق وإنهاء الزيارة بنجاح ومزامنتها مع الإدارة',
             isError: false,
@@ -2424,7 +2519,12 @@ class StoreVisitsController extends GetxController {
         return 'owner';
       case 'driver':
         return 'driver';
+      // Cashiers and workers earn per customer they register (Ali's growth
+      // network rules) -> they get the marketer app + their own code, not the
+      // customer app (field report, Mohammed 2026-12-02).
       case 'marketer':
+      case 'cashier':
+      case 'worker':
         return 'marketer';
       default:
         return 'staff';
