@@ -69,6 +69,11 @@ class _GrowthSmartMenuScreenState extends State<GrowthSmartMenuScreen> {
         title: Text('${'smart_menu_dashboard_title'.tr} · ${widget.storeName}'),
         actions: [
           IconButton(
+            tooltip: 'refresh'.tr,
+            icon: const Icon(Icons.refresh),
+            onPressed: _load,
+          ),
+          IconButton(
             tooltip: 'smart_menu_add_section'.tr,
             icon: const Icon(Icons.create_new_folder_outlined),
             onPressed: _openAddSectionDialog,

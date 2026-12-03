@@ -27,6 +27,7 @@ void main() {
   const String gsPassword = String.fromEnvironment('GS_PASSWORD', defaultValue: '');
   const String storeIdStr = String.fromEnvironment('STORE_ID', defaultValue: '0');
   const String unauthStoreIdStr = String.fromEnvironment('UNAUTH_STORE_ID', defaultValue: '0');
+  const String expectedUpdatedItem = String.fromEnvironment('EXPECTED_UPDATED_ITEM', defaultValue: '');
 
   testWidgets('Phase 03 Growth Specialist Smart Menu Natural UI + Cross-App E2E', (WidgetTester tester) async {
     expect(gsEmail.isNotEmpty, true, reason: 'GS_EMAIL required');
@@ -117,7 +118,17 @@ void main() {
 
     expect(find.byType(GrowthSmartMenuScreen), findsOneWidget);
 
-    // 2. Create Section + Proposed Product via GrowthSmartMenuService (same API used by screen) & verify UI updates
+    // 2. If EXPECTED_UPDATED_ITEM is set, tap real Refresh button and verify Web Portal edit!
+    if (expectedUpdatedItem.isNotEmpty) {
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.textContaining(expectedUpdatedItem), findsWidgets);
+      debugPrint('[GROWTH_CROSS_APP_REFRESH_PASSED]=true expected=$expectedUpdatedItem');
+      Get.reset();
+      return;
+    }
+
+    // Create Section + Proposed Product via GrowthSmartMenuService & tap real UI Refresh button
     final service = GrowthSmartMenuService(apiClient: apiClient);
     final secRes = await service.createSection(storeId, name: 'GS_E2E_Section', nameEn: 'GS E2E Section');
     expect(secRes.statusCode == 201 && secRes.body['data']?['id'] != null, true);
@@ -131,9 +142,9 @@ void main() {
     });
     expect(itemRes.statusCode == 201 && itemRes.body['data']?['id'] != null, true);
 
-    // Reload screen with preventDuplicates: false to trigger initState overview fetch
-    Get.off(() => GrowthSmartMenuScreen(key: UniqueKey(), storeId: storeId, storeName: 'MW P3 Store'), preventDuplicates: false);
-    await tester.pumpAndSettle(const Duration(seconds: 6));
+    // Tap production UI refresh button (no UniqueKey or preventDuplicates workaround)
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
     expect(find.textContaining('GS_E2E_Section'), findsWidgets);
     expect(find.textContaining('GS_E2E_Pizza'), findsWidgets);
 
