@@ -4480,5 +4480,21 @@
   "deductions_total_label": "إجمالي الخصومات",
   "shortfall_hours_label": "ساعات النقص",
   "deduction_days_label": "أيام النقص",
-  "hours_unit": "ساعة"
+  "hours_unit": "ساعة",
+  "smart_menu_dashboard_title": "إدارة المنيو الذكي",
+  "smart_menu_add_section": "إضافة قسم",
+  "smart_menu_add_product": "إضافة صنف",
+  "smart_menu_empty": "لا توجد أقسام أو أصناف في المنيو بعد",
+  "smart_menu_unassigned": "أصناف بدون قسم",
+  "smart_menu_empty_section": "لا توجد أصناف في هذا القسم بعد",
+  "smart_menu_section_name": "اسم القسم (عربي)",
+  "smart_menu_section_name_en": "اسم القسم (إنجليزي)",
+  "smart_menu_product_name": "اسم الصنف",
+  "smart_menu_section": "القسم",
+  "smart_menu_description": "الوصف",
+  "smart_menu_price": "السعر الحالي",
+  "smart_menu_pick_image": "اختيار صورة",
+  "smart_menu_load_failed": "تعذر تحميل بيانات المنيو",
+  "smart_menu_offline_notice": "يتطلب تعديل المنيو اتصالاً بالإنترنت. يرجى إعادة المحاولة عند عودة الاتصال.",
+  "manage_store_menu": "إدارة منيو المتجر"
 }

@@ -8,6 +8,7 @@ import 'package:sixam_mart/features/employee/services/offline_visit_storage_serv
 import 'package:sixam_mart/features/employee/services/offline_visit_sync_manager.dart';
 import '../models/preliminary_store_qr_model.dart';
 import '../models/store_visit_model.dart';
+import '../screens/growth_smart_menu_screen.dart';
 import '../services/preliminary_store_onboarding_service.dart';
 
 class PreliminaryStoreOnboardingCard extends StatefulWidget {
@@ -468,6 +469,16 @@ class _PreliminaryStoreOnboardingCardState
                   onPressed: _isBusy ? null : _issueClaimToken,
                   icon: const Icon(Icons.vpn_key_outlined, size: 16),
                   label: Text('issue_merchant_claim_token'.tr),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Get.to(() => GrowthSmartMenuScreen(
+                          storeId: _qrModel!.storeId,
+                          storeName: _qrModel!.storeName,
+                        ));
+                  },
+                  icon: const Icon(Icons.restaurant_menu_outlined, size: 16),
+                  label: Text('manage_store_menu'.tr),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(

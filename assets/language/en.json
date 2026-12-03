@@ -4480,5 +4480,21 @@
   "deductions_total_label": "Total Deductions",
   "shortfall_hours_label": "Shortfall Hours",
   "deduction_days_label": "Shortfall Days",
-  "hours_unit": "hrs"
+  "hours_unit": "hrs",
+  "smart_menu_dashboard_title": "Smart Menu Management",
+  "smart_menu_add_section": "Add Section",
+  "smart_menu_add_product": "Add Product",
+  "smart_menu_empty": "No menu sections or items yet",
+  "smart_menu_unassigned": "Unassigned Items",
+  "smart_menu_empty_section": "No items in this section yet",
+  "smart_menu_section_name": "Section Name (Arabic)",
+  "smart_menu_section_name_en": "Section Name (English)",
+  "smart_menu_product_name": "Product Name",
+  "smart_menu_section": "Section",
+  "smart_menu_description": "Description",
+  "smart_menu_price": "Current Price",
+  "smart_menu_pick_image": "Choose Image",
+  "smart_menu_load_failed": "Failed to load Smart Menu",
+  "smart_menu_offline_notice": "Internet connectivity is required to manage menu content. Please retry when online.",
+  "manage_store_menu": "Manage Store Menu"
 }
