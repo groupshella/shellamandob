@@ -14,6 +14,7 @@ import 'package:sixam_mart/api/api_client.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import '../models/store_visit_model.dart';
 import 'visit_draft_store.dart';
+import '../widgets/location_accuracy_wait_dialog.dart';
 import '../models/marketer_lead_model.dart';
 import '../models/store_contact_model.dart';
 import '../models/merchant_promo_model.dart';
@@ -44,6 +45,15 @@ class StoreVisitsController extends GetxController {
   // reliably tell inside from outside -- trusting them either way risks a
   // false "inside the range" (field-ops audit, Ali/Mahmoud 2026-11-30).
   int _maxLocationAccuracyMeters = 30;
+  // Wait for this accuracy before judging (Ali, CTG case 2026-12-04), and the
+  // fixed upper cap for the GPS-error tolerance beyond the store radius.
+  int _targetLocationAccuracyMeters = 20;
+  int _locationHardCapMeters = 80;
+  String _workAreaTitle = '';
+  int? _lastGeofenceRejectedMeters;
+  int? get lastGeofenceRejectedMeters => _lastGeofenceRejectedMeters;
+  bool _sendingLocationCorrection = false;
+  bool get sendingLocationCorrection => _sendingLocationCorrection;
   int get baseMaxVisitMinutes => _baseVisitMinutes;
   int get closeRadiusMeters => _closeRadiusMeters;
   bool get closeRequiresLocation => _closeRequiresLocation;
@@ -63,6 +73,10 @@ class StoreVisitsController extends GetxController {
         _closeRadiusMeters = int.tryParse('${data['close_radius_m']}') ?? _closeRadiusMeters;
         _closeRequiresLocation = data['close_requires_location'] != false;
         _maxLocationAccuracyMeters = int.tryParse('${data['max_location_accuracy_m']}') ?? _maxLocationAccuracyMeters;
+        _targetLocationAccuracyMeters = int.tryParse('${data['target_location_accuracy_m']}') ?? _targetLocationAccuracyMeters;
+        _locationHardCapMeters = int.tryParse('${data['location_hard_cap_m']}') ?? _locationHardCapMeters;
+        final title = '${data['work_area_title'] ?? ''}'.trim();
+        if (title.isNotEmpty) _workAreaTitle = title;
         update();
       }
     } catch (e) {
@@ -294,7 +308,7 @@ class StoreVisitsController extends GetxController {
 
   bool isLoading = false;
 
-  String get zoneName => 'غرب الرياض';
+  String get zoneName => _workAreaTitle.isNotEmpty ? _workAreaTitle : 'غرب الرياض';
 
   // Visits lists (Real database data only)
   final List<StoreVisitModel> _allVisits = [];
@@ -1767,10 +1781,8 @@ class StoreVisitsController extends GetxController {
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
         return null;
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      ).timeout(const Duration(seconds: 12));
-      _lastKnownPosition = pos;
+      final pos = await _waitForAccurateFix();
+      if (pos != null) _lastKnownPosition = pos;
       return pos;
     } catch (e) {
       debugPrint('⚠️ [StoreVisitsController] proof position failed: $e');
@@ -1778,12 +1790,148 @@ class StoreVisitsController extends GetxController {
     }
   }
 
-  bool _isInsideRadius(StoreVisitModel visit, Position pos) {
+  /// Streams GPS fixes until one reaches the target accuracy (or ~25 s pass,
+  /// then the best fix seen is used). A dialog shows the live accuracy so the
+  /// specialist waits at the door instead of being rejected on a weak reading.
+  Future<Position?> _waitForAccurateFix() async {
+    final target = _targetLocationAccuracyMeters;
+    final accuracy = ValueNotifier<double?>(null);
+    final done = Completer<Position?>();
+    Position? best;
+    bool cancelled = false;
+    bool dialogShown = false;
+
+    void finish(Position? p) {
+      if (!done.isCompleted) done.complete(p);
+    }
+
+    final sub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0),
+    ).listen((p) {
+      if (best == null || p.accuracy < best!.accuracy) best = p;
+      accuracy.value = p.accuracy;
+      if (p.accuracy <= target) finish(p);
+    }, onError: (e) => debugPrint('⚠️ [StoreVisitsController] position stream: $e'));
+    final timeout = Timer(const Duration(seconds: 25), () => finish(best));
+
+    // Only bother the user with the dialog when the first fix isn't good enough.
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (done.isCompleted) return;
+      dialogShown = true;
+      Get.dialog(
+        LocationAccuracyWaitDialog(
+          accuracy: accuracy,
+          targetMeters: target,
+          onCancel: () {
+            cancelled = true;
+            finish(null);
+          },
+        ),
+        barrierDismissible: false,
+      );
+    });
+
+    final result = await done.future;
+    await sub.cancel();
+    timeout.cancel();
+    if (dialogShown && (Get.isDialogOpen ?? false)) Get.back();
+    Future.delayed(const Duration(seconds: 1), accuracy.dispose);
+    if (cancelled) return null;
+    return result ?? best;
+  }
+
+  void _logGeofenceEvent(StoreVisitModel visit, String stage, String result, Position pos) {
+    if (!Get.isRegistered<ApiClient>()) return;
+    Get.find<ApiClient>().postData(
+      '${AppConstants.marketerVisitsUri}/${visit.id}/geofence-events',
+      {
+        'stage': stage,
+        'result': result,
+        'latitude': pos.latitude.toString(),
+        'longitude': pos.longitude.toString(),
+        'accuracy': pos.accuracy.toStringAsFixed(0),
+      },
+      handleError: false,
+    ).catchError((e) {
+      debugPrint('⚠️ [StoreVisitsController] geofence event: $e');
+      return Response(statusCode: 0);
+    });
+  }
+
+  /// The specialist is at the store but the saved pin is wrong: send the
+  /// current (accurate) position + a fresh storefront photo. The pin only
+  /// moves after a supervisor approves it in the dashboard.
+  Future<void> requestStoreLocationCorrection() async {
+    final visit = _activeVisit;
+    if (visit == null || _sendingLocationCorrection) return;
+    final pos = await _currentPositionForProof();
+    if (pos == null) {
+      showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
+      return;
+    }
+    if (pos.isMocked) {
+      showCustomSnackBar('mock_location_detected'.tr, isError: true, showDuration: 4);
+      return;
+    }
+    if (pos.accuracy > _maxLocationAccuracyMeters) {
+      showCustomSnackBar(
+        'location_accuracy_too_low'.trParams({'accuracy': pos.accuracy.round().toString()}),
+        isError: true,
+        showDuration: 5,
+      );
+      return;
+    }
+    XFile? photo;
+    try {
+      photo = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 70,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        preferredCameraDevice: CameraDevice.rear,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] correction photo: $e');
+    }
+    if (photo == null) return;
+
+    _sendingLocationCorrection = true;
+    update();
+    try {
+      final res = await Get.find<ApiClient>().postMultipartData(
+        '${AppConstants.marketerVisitsUri}/${visit.id}/location-correction',
+        {
+          'latitude': pos.latitude.toString(),
+          'longitude': pos.longitude.toString(),
+          'accuracy': pos.accuracy.toStringAsFixed(0),
+          'is_mocked': pos.isMocked ? '1' : '0',
+        },
+        [MultipartBody('front_image', photo)],
+        handleError: false,
+      );
+      final body = res.body;
+      if (res.statusCode == 200) {
+        _lastGeofenceRejectedMeters = null;
+        showCustomSnackBar('location_correction_sent'.tr, isError: false, showDuration: 5);
+      } else {
+        final msg = body is Map ? body['message'] : null;
+        showCustomSnackBar((msg ?? 'something_went_wrong'.tr).toString(), isError: true, showDuration: 5);
+      }
+    } catch (e) {
+      showCustomSnackBar('something_went_wrong'.tr, isError: true);
+    }
+    _sendingLocationCorrection = false;
+    update();
+  }
+
+  bool _isInsideRadius(StoreVisitModel visit, Position pos, {String stage = 'close'}) {
+    final bool logHere = stage != 'close'; // the server logs close checks itself
     if (pos.isMocked) {
       showCustomSnackBar('mock_location_detected'.tr, isError: true, showDuration: 4);
       return false;
     }
     if (pos.accuracy > _maxLocationAccuracyMeters) {
+      if (logHere) _logGeofenceEvent(visit, stage, 'weak_accuracy', pos);
       showCustomSnackBar(
         'location_accuracy_too_low'.trParams({'accuracy': pos.accuracy.round().toString()}),
         isError: true,
@@ -1793,20 +1941,31 @@ class StoreVisitsController extends GetxController {
     }
     if (visit.latitude == null || visit.longitude == null) return true;
     final meters = Geolocator.distanceBetween(pos.latitude, pos.longitude, visit.latitude!, visit.longitude!).round();
-    if (meters > closeRadiusMeters) {
-      showCustomSnackBar(
-        'outside_store_radius'.trParams({'distance': '$meters', 'radius': '$closeRadiusMeters'}),
-        isError: true,
-        showDuration: 5,
-      );
-      return false;
+    if (meters <= closeRadiusMeters) {
+      _lastGeofenceRejectedMeters = null;
+      return true;
     }
-    return true;
+    // GPS-error tolerance: accepted when the error margin explains the gap and
+    // the distance stays under the fixed cap; the visit is flagged for review.
+    if ((meters - pos.accuracy) <= closeRadiusMeters && meters <= _locationHardCapMeters) {
+      if (logHere) _logGeofenceEvent(visit, stage, 'tolerated', pos);
+      _lastGeofenceRejectedMeters = null;
+      return true;
+    }
+    if (logHere) _logGeofenceEvent(visit, stage, 'rejected', pos);
+    _lastGeofenceRejectedMeters = meters;
+    update();
+    showCustomSnackBar(
+      'outside_store_radius'.trParams({'distance': '$meters', 'radius': '$closeRadiusMeters'}),
+      isError: true,
+      showDuration: 5,
+    );
+    return false;
   }
 
   /// True when there is no open visit to check against, or the marketer is
   /// inside the open visit's store radius right now.
-  Future<bool> ensureInsideStoreRadius() async {
+  Future<bool> ensureInsideStoreRadius({String stage = 'photo'}) async {
     final visit = _activeVisit;
     if (visit == null) return true;
     final pos = await _currentPositionForProof();
@@ -1814,7 +1973,7 @@ class StoreVisitsController extends GetxController {
       showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
       return false;
     }
-    return _isInsideRadius(visit, pos);
+    return _isInsideRadius(visit, pos, stage: stage);
   }
 
   // ------------------------------------------------------------------
@@ -1841,7 +2000,7 @@ class StoreVisitsController extends GetxController {
 
   Future<void> captureFrontImage() async {
     registerActivity();
-    if (!await ensureInsideStoreRadius()) return;
+    if (!await ensureInsideStoreRadius(stage: 'photo_front')) return;
     try {
       final XFile? photo = await _picker.pickImage(
         source: ImageSource.camera,
@@ -1877,7 +2036,7 @@ class StoreVisitsController extends GetxController {
 
   Future<void> captureInsideImage() async {
     registerActivity();
-    if (!await ensureInsideStoreRadius()) return;
+    if (!await ensureInsideStoreRadius(stage: 'photo_inside')) return;
     try {
       final XFile? photo = await _picker.pickImage(
         source: ImageSource.camera,

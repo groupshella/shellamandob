@@ -139,6 +139,61 @@ class VisitPhotoDocumentationScreen extends StatelessWidget {
                       capturedBoxBg: capturedBoxBg,
                       isDark: isDark,
                     ),
+
+                    // Wrong store pin? (Ali, CTG case 2026-12-04) — shown after
+                    // a distance rejection; the pin only moves after a
+                    // supervisor approves the request.
+                    if (controller.lastGeofenceRejectedMeters != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.wrong_location_outlined, color: badgeTextColor, size: 22),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'store_pin_wrong_title'.tr,
+                                    style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: darkText),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'store_pin_wrong_desc'.trParams({'distance': '${controller.lastGeofenceRejectedMeters}'}),
+                              style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subText, height: 1.5),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: controller.sendingLocationCorrection
+                                  ? null
+                                  : () => controller.requestStoreLocationCorrection(),
+                              icon: controller.sendingLocationCorrection
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: _primaryGreen))
+                                  : const Icon(Icons.edit_location_alt_outlined, color: _primaryGreen, size: 20),
+                              label: Text(
+                                'request_store_location_correction'.tr,
+                                style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: _primaryGreen),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: _primaryGreen),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

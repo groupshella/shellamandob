@@ -4336,5 +4336,14 @@
   "contact_phone_duplicate": "رقم الجوال هذا مسجّل مسبقاً لجهة اتصال أخرى بنفس المتجر.",
   "location_accuracy_too_low": "دقة الموقع ضعيفة حالياً (±@accuracy متر) ولا يمكن التأكد من موقعك بدقة. انتظر قليلاً أو تحرك لمكان مفتوح وحاول مجدداً.",
   "location_required_for_attendance": "لازم تفعّل الموقع (GPS) عشان نتأكد إنك داخل منطقة عملك. فعّل الموقع وحاول مرة ثانية.",
-  "max_visit_duration_hint_minutes": "الحد الأقصى للزيارة @minutes دقيقة، بدون تمديد"
+  "max_visit_duration_hint_minutes": "الحد الأقصى للزيارة @minutes دقيقة، بدون تمديد",
+  "improving_location_accuracy": "جاري تحسين دقة الموقع",
+  "location_accuracy_searching": "جاري تحديد موقعك...",
+  "location_accuracy_now": "الدقة الآن ±@accuracy م",
+  "location_accuracy_target": "المطلوب ±@target م أو أفضل",
+  "location_accuracy_tips": "قف عند باب المحل، وتأكد أن الموقع على «دقة عالية» وأن الواي فاي مفعّل.",
+  "store_pin_wrong_title": "هل موقع المتجر مسجّل بشكل خاطئ؟",
+  "store_pin_wrong_desc": "التطبيق يقيس @distance م بينك وبين الموقع المسجّل. إذا كنت عند المحل فعلاً، أرسل طلب تصحيح بموقعك الحالي وصورة الواجهة، ويعتمده المشرف.",
+  "request_store_location_correction": "طلب تصحيح موقع المتجر",
+  "location_correction_sent": "تم إرسال طلب تصحيح الموقع للمشرف. سيتم تحديث موقع المتجر بعد الاعتماد."
 }

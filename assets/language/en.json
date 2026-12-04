@@ -4336,5 +4336,14 @@
   "contact_phone_duplicate": "This phone number is already saved for another contact at the same store.",
   "location_accuracy_too_low": "GPS accuracy is currently too low (±@accuracy m) to confirm your location reliably. Wait a moment or move to an open area and try again.",
   "location_required_for_attendance": "Turn on location (GPS) so we can confirm you are inside your work area, then try again.",
-  "max_visit_duration_hint_minutes": "Maximum visit duration is @minutes minutes, no extension"
+  "max_visit_duration_hint_minutes": "Maximum visit duration is @minutes minutes, no extension",
+  "improving_location_accuracy": "Improving location accuracy",
+  "location_accuracy_searching": "Finding your location...",
+  "location_accuracy_now": "Accuracy now ±@accuracy m",
+  "location_accuracy_target": "Required ±@target m or better",
+  "location_accuracy_tips": "Stand at the store door, set location to \"High accuracy\" and keep Wi-Fi on.",
+  "store_pin_wrong_title": "Is the store location saved wrong?",
+  "store_pin_wrong_desc": "The app measures @distance m between you and the saved location. If you are really at the store, send a correction request with your current location and a storefront photo; a supervisor approves it.",
+  "request_store_location_correction": "Request store location correction",
+  "location_correction_sent": "Location correction request sent to the supervisor. The store location will update after approval."
 }
