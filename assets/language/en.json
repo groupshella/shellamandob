@@ -4496,5 +4496,15 @@
   "smart_menu_pick_image": "Choose Image",
   "smart_menu_load_failed": "Failed to load Smart Menu",
   "smart_menu_offline_notice": "Internet connectivity is required to manage menu content. Please retry when online.",
-  "manage_store_menu": "Manage Store Menu"
+  "manage_store_menu": "Manage Store Menu",
+  "smart_menu_submit_review": "Submit for Merchant Review",
+  "smart_menu_revision_status": "Revision Status",
+  "smart_menu_draft_notice": "Prepare the draft menu and submit it for merchant review and approval.",
+  "smart_menu_under_review_banner": "Menu is currently under merchant review.",
+  "smart_menu_published_banner": "Menu has been approved and published.",
+  "smart_menu_changes_requested_banner": "Merchant requested changes:",
+  "smart_menu_approved_banner": "Revision is approved and awaiting merchant publication.",
+  "smart_menu_submit_success": "Revision submitted for review.",
+  "smart_menu_no_revisions": "No revisions submitted yet",
+  "smart_menu_items_count": "items"
 }

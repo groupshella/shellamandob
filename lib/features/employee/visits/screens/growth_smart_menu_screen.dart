@@ -21,9 +21,12 @@ class GrowthSmartMenuScreen extends StatefulWidget {
 class _GrowthSmartMenuScreenState extends State<GrowthSmartMenuScreen> {
   late final GrowthSmartMenuService _service;
   bool _loading = true;
+  bool _submitting = false;
   String? _error;
   List<Map<String, dynamic>> _sections = [];
   List<Map<String, dynamic>> _unassigned = [];
+  Map<String, dynamic>? _lifecycle;
+  List<Map<String, dynamic>> _revisions = [];
 
   @override
   void initState() {
@@ -48,6 +51,16 @@ class _GrowthSmartMenuScreenState extends State<GrowthSmartMenuScreen> {
           _unassigned = (data['unassigned_items'] as List? ?? [])
               .whereType<Map<String, dynamic>>()
               .toList();
+          _lifecycle = data['phase04_lifecycle'] is Map<String, dynamic>
+              ? data['phase04_lifecycle'] as Map<String, dynamic>
+              : null;
+        }
+        final revRes = await _service.listRevisions(widget.storeId);
+        if (revRes.statusCode == 200 && revRes.body is Map<String, dynamic>) {
+          final rawRevs = revRes.body['data']?['revisions'];
+          if (rawRevs is List) {
+            _revisions = rawRevs.whereType<Map<String, dynamic>>().toList();
+          }
         }
       } else {
         _error = res.body is Map<String, dynamic>
@@ -104,6 +117,25 @@ class _GrowthSmartMenuScreenState extends State<GrowthSmartMenuScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      _buildLifecycleBanner(),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: _submitting ? null : _submitForReview,
+                            icon: const Icon(Icons.send_outlined, size: 18),
+                            label: Text('smart_menu_submit_review'.tr),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _openRevisionStatusSheet,
+                            icon: const Icon(Icons.history, size: 18),
+                            label: Text('smart_menu_revision_status'.tr),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       if (_sections.isEmpty && _unassigned.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 48),
@@ -326,6 +358,118 @@ class _GrowthSmartMenuScreenState extends State<GrowthSmartMenuScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildLifecycleBanner() {
+    final latest = _lifecycle?['latest_revision'] as Map<String, dynamic>?;
+    final hasPublished = _lifecycle?['has_published_menu'] == true;
+    final status = latest?['status']?.toString() ?? 'draft';
+
+    Color bg = const Color(0xFFFEF9C3);
+    IconData icon = Icons.info_outline;
+    String text = 'smart_menu_draft_notice'.tr;
+
+    if (hasPublished) {
+      bg = const Color(0xFFEBFEED);
+      icon = Icons.check_circle_outline;
+      final pubRev =
+          _lifecycle?['published_revision'] as Map<String, dynamic>?;
+      text =
+          '${'smart_menu_published_banner'.tr} (#${pubRev?['revision_number'] ?? ''})';
+    } else if (status == 'under_review') {
+      bg = const Color(0xFFEBF7FF);
+      icon = Icons.hourglass_top_outlined;
+      text = 'smart_menu_under_review_banner'.tr;
+    } else if (status == 'changes_requested') {
+      bg = const Color(0xFFFEF2F2);
+      icon = Icons.error_outline;
+      text =
+          '${'smart_menu_changes_requested_banner'.tr} ${latest?['review_feedback'] ?? ''}';
+    } else if (status == 'approved') {
+      bg = const Color(0xFFDDF3E4);
+      icon = Icons.verified_outlined;
+      text = 'smart_menu_approved_banner'.tr;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submitForReview() async {
+    setState(() => _submitting = true);
+    try {
+      final fp = _lifecycle?['draft_fingerprint']?.toString();
+      final res = await _service.submitForReview(
+        widget.storeId,
+        expectedDraftFingerprint: fp,
+      );
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        await _load();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('smart_menu_submit_success'.tr)),
+          );
+        }
+      } else if (mounted) {
+        final msg = res.body is Map<String, dynamic>
+            ? (res.body['message']?.toString() ?? 'smart_menu_offline_notice'.tr)
+            : 'smart_menu_offline_notice'.tr;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('smart_menu_offline_notice'.tr)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _openRevisionStatusSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'smart_menu_revision_status'.tr,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          if (_revisions.isEmpty)
+            Text('smart_menu_no_revisions'.tr)
+          else
+            ..._revisions.map((r) {
+              final fb = r['review_feedback']?.toString();
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: Text('#${r['revision_number']} · ${r['status']}'),
+                  subtitle: fb != null && fb.isNotEmpty
+                      ? Text(fb, style: const TextStyle(color: Colors.red))
+                      : Text('${r['items_count'] ?? 0} ${'smart_menu_items_count'.tr}'),
+                ),
+              );
+            }),
+        ],
       ),
     );
   }

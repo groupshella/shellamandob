@@ -81,4 +81,34 @@ class GrowthSmartMenuService {
       handleError: false,
     );
   }
+
+  Future<Response> getLifecycle(int storeId) async {
+    return apiClient.getData('${_base(storeId)}/lifecycle', handleError: false);
+  }
+
+  Future<Response> submitForReview(
+    int storeId, {
+    String? expectedDraftFingerprint,
+  }) async {
+    return apiClient.postData(
+      '${_base(storeId)}/revisions/submit',
+      {
+        if (expectedDraftFingerprint != null &&
+            expectedDraftFingerprint.isNotEmpty)
+          'expected_draft_fingerprint': expectedDraftFingerprint,
+      },
+      handleError: false,
+    );
+  }
+
+  Future<Response> listRevisions(int storeId) async {
+    return apiClient.getData('${_base(storeId)}/revisions', handleError: false);
+  }
+
+  Future<Response> getRevisionDetail(int storeId, int revisionId) async {
+    return apiClient.getData(
+      '${_base(storeId)}/revisions/$revisionId',
+      handleError: false,
+    );
+  }
 }
