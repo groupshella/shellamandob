@@ -4345,5 +4345,19 @@
   "store_pin_wrong_title": "هل موقع المتجر مسجّل بشكل خاطئ؟",
   "store_pin_wrong_desc": "التطبيق يقيس @distance م بينك وبين الموقع المسجّل. إذا كنت عند المحل فعلاً، أرسل طلب تصحيح بموقعك الحالي وصورة الواجهة، ويعتمده المشرف.",
   "request_store_location_correction": "طلب تصحيح موقع المتجر",
-  "location_correction_sent": "تم إرسال طلب تصحيح الموقع للمشرف. سيتم تحديث موقع المتجر بعد الاعتماد."
+  "location_correction_sent": "تم إرسال طلب تصحيح الموقع للمشرف. سيتم تحديث موقع المتجر بعد الاعتماد.",
+  "store_pin_far_from_you": "دبوس المتجر يبعد عنك @distance م. اضغط «موقعي» أو حرّك الدبوس إلى المحل (ضمن @radius م) ثم ابدأ الزيارة.",
+  "visit_problem_title": "تواجه مشكلة في هذه الزيارة؟",
+  "visit_problem_desc": "تواصل مع المشرف، أو ألغِ الزيارة مع ذكر السبب حتى تستطيع بدء زيارة جديدة.",
+  "contact_supervisor": "تواصل مع المشرف",
+  "cancel_visit_with_reason": "إلغاء الزيارة",
+  "cancel_visit_title": "إلغاء الزيارة",
+  "cancel_visit_desc": "الزيارة الملغاة لا تُحتسب، ويصل سببها للإدارة.",
+  "cancel_visit_reason_hint": "اكتب سبب الإلغاء",
+  "cancel_visit_confirm": "تأكيد الإلغاء",
+  "cancel_visit_reason_required": "اكتب سبب إلغاء الزيارة (5 أحرف على الأقل).",
+  "visit_cancelled_success": "تم إلغاء الزيارة، ويمكنك بدء زيارة جديدة.",
+  "supervisor_notified": "تم إبلاغ المشرف بطلبك.",
+  "store_pin_far_help_message": "التطبيق يقيس @distance م بيني وبين موقع المتجر وأنا عند المحل.",
+  "supervisor_whatsapp_text": "السلام عليكم، أحتاج مساعدة في زيارة «@store» رقم @id."
 }

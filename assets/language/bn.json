@@ -3747,5 +3747,19 @@
   "store_pin_wrong_title": "Is the store location saved wrong?",
   "store_pin_wrong_desc": "The app measures @distance m between you and the saved location. If you are really at the store, send a correction request with your current location and a storefront photo; a supervisor approves it.",
   "request_store_location_correction": "Request store location correction",
-  "location_correction_sent": "Location correction request sent to the supervisor. The store location will update after approval."
+  "location_correction_sent": "Location correction request sent to the supervisor. The store location will update after approval.",
+  "store_pin_far_from_you": "The store pin is @distance m from you. Tap \"My location\" or move the pin to the store (within @radius m), then start the visit.",
+  "visit_problem_title": "Having a problem with this visit?",
+  "visit_problem_desc": "Contact your supervisor, or cancel the visit with a reason so you can start a new one.",
+  "contact_supervisor": "Contact supervisor",
+  "cancel_visit_with_reason": "Cancel visit",
+  "cancel_visit_title": "Cancel visit",
+  "cancel_visit_desc": "A cancelled visit is not counted, and the reason is sent to management.",
+  "cancel_visit_reason_hint": "Write the cancellation reason",
+  "cancel_visit_confirm": "Confirm cancellation",
+  "cancel_visit_reason_required": "Write the cancellation reason (at least 5 characters).",
+  "visit_cancelled_success": "Visit cancelled. You can start a new visit.",
+  "supervisor_notified": "Your supervisor has been notified.",
+  "store_pin_far_help_message": "The app measures @distance m between me and the store location while I am at the store.",
+  "supervisor_whatsapp_text": "Hello, I need help with the visit to \"@store\" (#@id)."
 }

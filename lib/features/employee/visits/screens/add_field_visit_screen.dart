@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_iconly/flutter_iconly.dart';
 import 'package:get/get.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
 import 'package:http/http.dart' as http;
 import 'package:sixam_mart/api/api_client.dart';
 import '../../../../common/controllers/theme_controller.dart';
@@ -265,12 +267,37 @@ class _AddFieldVisitScreenState extends State<AddFieldVisitScreen> {
     if (!_canSubmit) return;
     setState(() => _submitting = true);
 
+    // The pin must be where the specialist really is (visit 549 «فيرد» started
+    // with a pin 360 m away and could never be documented). Take a fresh,
+    // accurate fix and compare before creating the visit; the server checks too.
+    final controller = Get.find<StoreVisitsController>();
+    final fix = await controller.accurateCurrentPosition();
+    if (!mounted) return;
+    if (fix == null) {
+      setState(() => _submitting = false);
+      showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
+      return;
+    }
+    final pinGap = Geolocator.distanceBetween(
+      fix.latitude, fix.longitude, _pickedLocation!.latitude, _pickedLocation!.longitude,
+    ).round();
+    if (pinGap > controller.closeRadiusMeters) {
+      setState(() => _submitting = false);
+      showCustomSnackBar(
+        'store_pin_far_from_you'.trParams({'distance': '$pinGap', 'radius': '${controller.closeRadiusMeters}'}),
+        isError: true,
+        showDuration: 6,
+      );
+      return;
+    }
+
     final address = await _reverseGeocodeAddress(_pickedLocation!);
 
-    final visit = await Get.find<StoreVisitsController>().createAndStartVisit(
+    final visit = await controller.createAndStartVisit(
       storeName: _storeNameController.text.trim(),
       position: _pickedLocation!,
       address: address,
+      gpsFix: fix,
     );
 
     setState(() => _submitting = false);

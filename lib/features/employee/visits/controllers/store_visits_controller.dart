@@ -851,11 +851,52 @@ class StoreVisitsController extends GetxController {
       'front_image_path': _frontImagePath,
       'inside_image_path': _insideImagePath,
     };
+    _syncDraftToServer(visit);
     try {
       await VisitDraftStore.save(visit.id, values);
     } catch (e) {
       debugPrint('[StoreVisitsController] draft save failed: $e');
     }
+  }
+
+  DateTime? _lastServerDraftAt;
+  Timer? _serverDraftTimer;
+
+  /// At most one upload every 15 s; the last change is always sent.
+  void _syncDraftToServer(StoreVisitModel visit) {
+    if (!Get.isRegistered<ApiClient>() || visit.visitStatus != StoreVisitStatus.inProgress) return;
+    final since = _lastServerDraftAt == null ? null : DateTime.now().difference(_lastServerDraftAt!);
+    _serverDraftTimer?.cancel();
+    final wait = (since == null || since.inSeconds >= 15) ? Duration.zero : Duration(seconds: 15 - since.inSeconds);
+    _serverDraftTimer = Timer(wait, () {
+      if (_activeVisit?.id != visit.id) return;
+      _lastServerDraftAt = DateTime.now();
+      Get.find<ApiClient>().postData(
+        '${AppConstants.marketerVisitsUri}/${visit.id}/draft',
+        {
+          'manager_name': managerNameController.text.trim(),
+          'phone': phoneController.text.trim(),
+          'visit_notes': visitNotesController.text.trim(),
+          'pipeline_step': _selectedPipelineStep.apiValue,
+          'interest_status': _selectedInterestStatus,
+          'closing_reason': _selectedClosingReason ?? '',
+          'closing_reason_other_details': otherReasonController.text.trim(),
+          'obstacles_notes': obstaclesController.text.trim(),
+          'next_follow_up_commitments': commitmentsController.text.trim(),
+          'cr_number': crNumberController.text.trim(),
+          'cr_refused': _crRefused ? '1' : '0',
+          'cr_refused_reason': crRefusedReasonController.text.trim(),
+          'contact_refused': _contactRefused ? '1' : '0',
+          'decision_maker_name': decisionMakerNameController.text.trim(),
+          'decision_maker_phone': decisionMakerPhoneController.text.trim(),
+          'openings_count': openingsController.text.trim(),
+        },
+        handleError: false,
+      ).catchError((e) {
+        debugPrint('⚠️ [StoreVisitsController] server draft: $e');
+        return Response(statusCode: 0);
+      });
+    });
   }
 
   Future<void> _restoreVisitDraft(String visitId) async {
@@ -894,6 +935,7 @@ class StoreVisitsController extends GetxController {
   @override
   void onClose() {
     _draftSaveTimer?.cancel();
+    _serverDraftTimer?.cancel();
     _visitTimer?.cancel();
     storeNameController.dispose();
     managerNameController.dispose();
@@ -1227,6 +1269,7 @@ class StoreVisitsController extends GetxController {
     required String storeName,
     required LatLng position,
     String? address,
+    Position? gpsFix,
   }) async {
     if (!canStartVisit(showWarning: true)) return null;
     if (_storeApprovalPhotoPath == null) {
@@ -1242,8 +1285,13 @@ class StoreVisitsController extends GetxController {
           'latitude': position.latitude.toString(),
           'longitude': position.longitude.toString(),
           if (address != null && address.isNotEmpty) 'address': address,
+          if (gpsFix != null) 'gps_latitude': gpsFix.latitude.toString(),
+          if (gpsFix != null) 'gps_longitude': gpsFix.longitude.toString(),
+          if (gpsFix != null) 'gps_accuracy': gpsFix.accuracy.toStringAsFixed(0),
+          if (gpsFix != null) 'gps_age_s': DateTime.now().difference(gpsFix.timestamp).inSeconds.abs().toString(),
         },
         [MultipartBody('front_image', XFile(_storeApprovalPhotoPath!))],
+        handleError: false,
       );
 
       if (res.statusCode == 200 && res.body != null && res.body['data'] != null && res.body['data']['visit'] != null) {
@@ -1863,7 +1911,7 @@ class StoreVisitsController extends GetxController {
   /// moves after a supervisor approves it in the dashboard.
   Future<void> requestStoreLocationCorrection() async {
     final visit = _activeVisit;
-    if (visit == null || _sendingLocationCorrection) return;
+    if (visit == null || _sendingLocationCorrection || _proofCheckRunning) return;
     final pos = await _currentPositionForProof();
     if (pos == null) {
       showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
@@ -1968,12 +2016,106 @@ class StoreVisitsController extends GetxController {
   Future<bool> ensureInsideStoreRadius({String stage = 'photo'}) async {
     final visit = _activeVisit;
     if (visit == null) return true;
-    final pos = await _currentPositionForProof();
-    if (pos == null) {
-      showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
+    if (_proofCheckRunning) return false;
+    _proofCheckRunning = true;
+    try {
+      final pos = await _currentPositionForProof();
+      if (pos == null) {
+        showCustomSnackBar('location_required_for_photo'.tr, isError: true, showDuration: 4);
+        return false;
+      }
+      return _isInsideRadius(visit, pos, stage: stage);
+    } finally {
+      _proofCheckRunning = false;
+    }
+  }
+
+  bool _proofCheckRunning = false;
+
+  /// Fresh accurate GPS fix (waits with the accuracy dialog) — used to check
+  /// the store pin against the specialist's real position before a visit starts.
+  Future<Position?> accurateCurrentPosition() => _currentPositionForProof();
+
+  // ------------------------------------------------------------------
+  // Never stuck in an open visit (Ali, visit 549 «فيرد» 2026-12-06):
+  // cancel with a reason, or alert the supervisor from inside the visit.
+  // ------------------------------------------------------------------
+  bool _visitActionBusy = false;
+  bool get visitActionBusy => _visitActionBusy;
+
+  Future<bool> cancelActiveVisit(String reason) async {
+    final visit = _activeVisit;
+    if (visit == null || _visitActionBusy) return false;
+    if (reason.trim().length < 5) {
+      showCustomSnackBar('cancel_visit_reason_required'.tr, isError: true);
       return false;
     }
-    return _isInsideRadius(visit, pos, stage: stage);
+    _visitActionBusy = true;
+    update();
+    try {
+      final res = await Get.find<ApiClient>().postData(
+        '${AppConstants.marketerVisitsUri}/${visit.id}/cancel',
+        {'reason': reason.trim()},
+        handleError: false,
+      );
+      final body = res.body;
+      if (res.statusCode == 200) {
+        _visitTimer?.cancel();
+        _activeVisit = null;
+        _elapsedVisitSeconds = 0;
+        _lastGeofenceRejectedMeters = null;
+        try {
+          await VisitDraftStore.clear(visit.id);
+        } catch (_) {}
+        showCustomSnackBar('visit_cancelled_success'.tr, isError: false);
+        await loadVisits();
+        return true;
+      }
+      final msg = body is Map ? body['message'] : null;
+      showCustomSnackBar((msg ?? 'something_went_wrong'.tr).toString(), isError: true);
+    } catch (e) {
+      showCustomSnackBar('something_went_wrong'.tr, isError: true);
+    } finally {
+      _visitActionBusy = false;
+      update();
+    }
+    return false;
+  }
+
+  Future<void> contactSupervisorForVisit() async {
+    final visit = _activeVisit;
+    if (visit == null || _visitActionBusy) return;
+    _visitActionBusy = true;
+    update();
+    String number = '';
+    try {
+      final res = await Get.find<ApiClient>().postData(
+        '${AppConstants.marketerVisitsUri}/${visit.id}/help',
+        {
+          'message': _lastGeofenceRejectedMeters != null
+              ? 'store_pin_far_help_message'.trParams({'distance': '$_lastGeofenceRejectedMeters'})
+              : '',
+        },
+        handleError: false,
+      );
+      final body = res.body;
+      if (res.statusCode == 200 && body is Map && body['data'] is Map) {
+        number = '${body['data']['support_whatsapp'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+      }
+      showCustomSnackBar('supervisor_notified'.tr, isError: false, showDuration: 4);
+    } catch (e) {
+      showCustomSnackBar('something_went_wrong'.tr, isError: true);
+    } finally {
+      _visitActionBusy = false;
+      update();
+    }
+    if (number.isNotEmpty) {
+      if (number.startsWith('0')) number = '966${number.substring(1)}';
+      final text = Uri.encodeComponent('supervisor_whatsapp_text'.trParams({'store': visit.storeName, 'id': visit.id}));
+      try {
+        await launchUrl(Uri.parse('https://wa.me/$number?text=$text'), mode: LaunchMode.externalApplication);
+      } catch (_) {}
+    }
   }
 
   // ------------------------------------------------------------------
@@ -2856,8 +2998,19 @@ class StoreVisitsController extends GetxController {
         code: driver ? null : (code ?? '-'));
   }
 
+  final Set<String> _convertingPhones = {};
+
   Future<bool> convertContactToMarketer(StoreContactModel contact, {String? storeName}) async {
     if (!Get.isRegistered<ApiClient>()) return false;
+    if (!_convertingPhones.add(contact.phone)) return false;
+    try {
+      return await _convertContactToMarketerOnce(contact, storeName: storeName);
+    } finally {
+      _convertingPhones.remove(contact.phone);
+    }
+  }
+
+  Future<bool> _convertContactToMarketerOnce(StoreContactModel contact, {String? storeName}) async {
     try {
       final res = await Get.find<ApiClient>().postData('/api/v1/customer/marketer/network/convert-contact', {
         'name': contact.name,

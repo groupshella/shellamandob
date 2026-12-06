@@ -24,6 +24,66 @@ class VisitPhotoDocumentationScreen extends StatelessWidget {
     return DateFormat('hh:mm a', lang).format(time);
   }
 
+  Future<void> _showCancelVisitDialog(
+    BuildContext context,
+    StoreVisitsController controller,
+    Color cardBg,
+    Color darkText,
+    Color subText,
+    Color dangerColor,
+  ) async {
+    final reasonController = TextEditingController();
+    final confirmed = await Get.dialog<bool>(
+      AlertDialog(
+        backgroundColor: cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          'cancel_visit_title'.tr,
+          style: TextStyle(fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700, color: darkText),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'cancel_visit_desc'.tr,
+              style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subText, height: 1.5),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, color: darkText),
+              decoration: InputDecoration(
+                hintText: 'cancel_visit_reason_hint'.tr,
+                hintStyle: TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: subText),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: Text('cancel'.tr, style: TextStyle(fontFamily: 'Tajawal', color: subText)),
+          ),
+          TextButton(
+            onPressed: () => Get.back(result: true),
+            child: Text(
+              'cancel_visit_confirm'.tr,
+              style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: dangerColor),
+            ),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text;
+    Future.delayed(const Duration(seconds: 1), reasonController.dispose);
+    if (confirmed != true) return;
+    final ok = await controller.cancelActiveVisit(reason);
+    if (ok) Get.back();
+  }
+
   @override
   Widget build(BuildContext context) {
     return GetBuilder<ThemeController>(
@@ -194,6 +254,69 @@ class VisitPhotoDocumentationScreen extends StatelessWidget {
                         ),
                       ),
                     ],
+
+                    // Never stuck in an open visit (Ali, visit 549 «فيرد»).
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'visit_problem_title'.tr,
+                            style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: darkText),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'visit_problem_desc'.tr,
+                            style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subText, height: 1.5),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: controller.visitActionBusy ? null : () => controller.contactSupervisorForVisit(),
+                                  icon: const Icon(Icons.support_agent_outlined, color: _primaryGreen, size: 20),
+                                  label: Text(
+                                    'contact_supervisor'.tr,
+                                    style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: _primaryGreen),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: _primaryGreen),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: controller.visitActionBusy
+                                      ? null
+                                      : () => _showCancelVisitDialog(context, controller, cardBg, darkText, subText, badgeTextColor),
+                                  icon: Icon(Icons.cancel_outlined, color: badgeTextColor, size: 20),
+                                  label: Text(
+                                    'cancel_visit_with_reason'.tr,
+                                    style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: badgeTextColor),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(color: badgeTextColor),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
