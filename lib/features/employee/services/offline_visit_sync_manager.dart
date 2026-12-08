@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:sixam_mart/api/api_client.dart';
 import 'package:image_picker/image_picker.dart';
 import 'offline_visit_storage_service.dart';
+import '../visits/services/preliminary_store_onboarding_service.dart';
 
 class OfflineVisitSyncManager extends GetxController {
   static OfflineVisitSyncManager get to => Get.find<OfflineVisitSyncManager>();
@@ -49,7 +50,8 @@ class OfflineVisitSyncManager extends GetxController {
     if (isSyncing.value) return 0;
 
     final pendingList = await OfflineVisitStorageService.getPendingVisits();
-    if (pendingList.isEmpty) {
+    final pendingPrelims = await OfflineVisitStorageService.getPendingPreliminaryStores();
+    if (pendingList.isEmpty && pendingPrelims.isEmpty) {
       pendingCount.value = 0;
       return 0;
     }
@@ -106,6 +108,31 @@ class OfflineVisitSyncManager extends GetxController {
       } catch (e) {
         debugPrint('❌ [OfflineVisitSyncManager] Error syncing ${item.clientUuid}: $e');
         await OfflineVisitStorageService.updateVisitStatus(item.clientUuid, 'failed', error: e.toString());
+      }
+    }
+
+    // Sync queued preliminary store onboardings reusing their durable idempotency_key
+    final prelimService = PreliminaryStoreOnboardingService(apiClient: Get.find<ApiClient>());
+    for (final prelim in pendingPrelims) {
+      try {
+        final res = await prelimService.createPreliminaryStore(
+          name: prelim.name,
+          moduleId: prelim.moduleId,
+          zoneId: prelim.zoneId,
+          phone: prelim.phone,
+          address: prelim.address,
+          latitude: prelim.latitude,
+          longitude: prelim.longitude,
+          commercialRegistrationNumber: prelim.commercialRegistrationNumber,
+          idempotencyKey: prelim.idempotencyKey,
+          confirmDistinctBranch: prelim.confirmDistinctBranch,
+        );
+        if (res != null && res.storeId != null && !res.duplicateDetected) {
+          await OfflineVisitStorageService.removePendingPreliminaryStore(prelim.idempotencyKey);
+          successCount++;
+        }
+      } catch (e) {
+        debugPrint('❌ [OfflineVisitSyncManager] Error syncing preliminary store ${prelim.idempotencyKey}: $e');
       }
     }
 

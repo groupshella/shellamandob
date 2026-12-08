@@ -273,6 +273,135 @@ class OfflineVisitStorageService {
 
   static Future<int> getPendingCount() async {
     final list = await getPendingVisits();
-    return list.where((e) => e.syncStatus != 'synced').length;
+    final prelims = await getPendingPreliminaryStores();
+    return list.where((e) => e.syncStatus != 'synced').length + prelims.length;
+  }
+
+  // --- Phase 02: Durable Preliminary Store Onboarding Offline Queue ---
+  static const String _prelimStorageKey = 'offline_pending_preliminary_stores_v1';
+  static const String _prelimIdemPrefix = 'prelim_visit_idem_key_';
+
+  static Future<String> getOrCreatePreliminaryIdempotencyKey(String visitKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final storageKey = '$_prelimIdemPrefix$visitKey';
+    final existing = prefs.getString(storageKey);
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+    final generated = 'gs-visit-$visitKey-${DateTime.now().millisecondsSinceEpoch}';
+    await prefs.setString(storageKey, generated);
+    return generated;
+  }
+
+  static Future<List<PendingPreliminaryStoreItem>> getPendingPreliminaryStores({
+    String? ownerUserId,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prelimStorageKey);
+      if (raw == null || raw.isEmpty) return [];
+      final List<dynamic> decoded = jsonDecode(raw) as List<dynamic>;
+      final all = decoded
+          .map((e) => PendingPreliminaryStoreItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      if (ownerUserId != null && ownerUserId.isNotEmpty) {
+        return all.where((e) => e.ownerUserId == ownerUserId).toList();
+      }
+      return all;
+    } catch (e) {
+      debugPrint('❌ [OfflineVisitStorageService] getPendingPreliminaryStores error: $e');
+      return [];
+    }
+  }
+
+  static Future<void> savePendingPreliminaryStore(PendingPreliminaryStoreItem item) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getPendingPreliminaryStores();
+    final idx = current.indexWhere((e) => e.idempotencyKey == item.idempotencyKey);
+    if (idx >= 0) {
+      current[idx] = item;
+    } else {
+      current.add(item);
+    }
+    await prefs.setString(
+      _prelimStorageKey,
+      jsonEncode(current.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  static Future<void> removePendingPreliminaryStore(String idempotencyKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getPendingPreliminaryStores();
+    current.removeWhere((e) => e.idempotencyKey == idempotencyKey);
+    await prefs.setString(
+      _prelimStorageKey,
+      jsonEncode(current.map((e) => e.toJson()).toList()),
+    );
+  }
+}
+
+class PendingPreliminaryStoreItem {
+  final String idempotencyKey;
+  final String visitKey;
+  final String ownerUserId;
+  final String name;
+  final int moduleId;
+  final int zoneId;
+  final String? phone;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+  final String? commercialRegistrationNumber;
+  final bool confirmDistinctBranch;
+  final String? lastError;
+
+  const PendingPreliminaryStoreItem({
+    required this.idempotencyKey,
+    required this.visitKey,
+    this.ownerUserId = '',
+    required this.name,
+    required this.moduleId,
+    required this.zoneId,
+    this.phone,
+    this.address,
+    this.latitude,
+    this.longitude,
+    this.commercialRegistrationNumber,
+    this.confirmDistinctBranch = false,
+    this.lastError,
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'idempotency_key': idempotencyKey,
+    'visit_key': visitKey,
+    'owner_user_id': ownerUserId,
+    'name': name,
+    'module_id': moduleId,
+    'zone_id': zoneId,
+    'phone': phone,
+    'address': address,
+    'latitude': latitude,
+    'longitude': longitude,
+    'commercial_registration_number': commercialRegistrationNumber,
+    'confirm_distinct_branch': confirmDistinctBranch,
+    'last_error': lastError,
+  };
+
+  factory PendingPreliminaryStoreItem.fromJson(Map<String, dynamic> json) {
+    return PendingPreliminaryStoreItem(
+      idempotencyKey: (json['idempotency_key'] ?? '').toString(),
+      visitKey: (json['visit_key'] ?? '').toString(),
+      ownerUserId: (json['owner_user_id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      moduleId: int.tryParse('${json['module_id'] ?? 6}') ?? 6,
+      zoneId: int.tryParse('${json['zone_id'] ?? 2}') ?? 2,
+      phone: json['phone']?.toString(),
+      address: json['address']?.toString(),
+      latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
+      longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,
+      commercialRegistrationNumber: json['commercial_registration_number']?.toString(),
+      confirmDistinctBranch: json['confirm_distinct_branch'] == true,
+      lastError: json['last_error']?.toString(),
+    );
   }
 }

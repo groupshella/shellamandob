@@ -353,6 +353,68 @@ class _MarketerCommissionsScreenState extends State<MarketerCommissionsScreen> {
               ),
             ),
 
+            // Phase 08 Smart Menu 2-Tier Commissions Card (SAR 0.50/registration, SAR 200 threshold)
+            GetBuilder<MarketerController>(
+              builder: (ctrl) {
+                final avail = ctrl.smartMenuAvailableBalance;
+                final canWd = ctrl.canWithdrawSmartMenuCommissions;
+                return Container(
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1C2028) : const Color(0xFFEFF9F1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _primaryGreen.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'عمولات تسجيل القائمة الذكية (0.50 SAR)',
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: headlineColor,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'المتاح: ${avail.toStringAsFixed(2)} SAR | حد السحب: 200.00 SAR',
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 11,
+                                color: mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: canWd
+                            ? () async {
+                                final res = await ctrl.requestSmartMenuWithdrawal(amount: avail);
+                                Get.snackbar(res.ok ? 'تم' : 'تنبيه', res.message);
+                              }
+                            : () => ctrl.loadSmartMenuCommissions(),
+                        child: Text(
+                          canWd ? 'سحب' : 'تحديث',
+                          style: const TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w700,
+                            color: _primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
             // 3. Commissions List
             Expanded(
               child: GetBuilder<MarketerController>(

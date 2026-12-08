@@ -383,4 +383,51 @@ class MarketerController extends GetxController implements GetxService {
       return (ok: false, message: 'something_went_wrong'.tr);
     }
   }
+
+  Map<String, dynamic>? _smartMenuCommissions;
+  Map<String, dynamic>? get smartMenuCommissions => _smartMenuCommissions;
+
+  double get smartMenuAvailableBalance =>
+      double.tryParse('${_smartMenuCommissions?['summary']?['available_balance'] ?? 0}') ?? 0.0;
+  bool get canWithdrawSmartMenuCommissions =>
+      _smartMenuCommissions?['summary']?['can_withdraw'] == true;
+
+  Future<void> loadSmartMenuCommissions() async {
+    try {
+      final res = await apiClient.getData('/api/v1/customer/marketer/smart-menu-commissions');
+      if (res.statusCode == 200 && res.body is Map && res.body['data'] is Map) {
+        _smartMenuCommissions = Map<String, dynamic>.from(res.body['data'] as Map);
+        update();
+      }
+    } catch (e) {
+      debugPrint('⚠️ [MarketerController] loadSmartMenuCommissions error: $e');
+    }
+  }
+
+  Future<({bool ok, String message})> requestSmartMenuWithdrawal({
+    required double amount,
+    String? iban,
+    String? bankName,
+    String? accountHolder,
+  }) async {
+    if (amount < 200.0) {
+      return (ok: false, message: 'الحد الأدنى للسحب هو 200 ريال');
+    }
+    try {
+      final res = await apiClient.postData('/api/v1/customer/marketer/smart-menu-commissions/withdraw', {
+        'amount': amount,
+        if (iban != null && iban.isNotEmpty) 'iban': iban,
+        if (bankName != null && bankName.isNotEmpty) 'bank_name': bankName,
+        if (accountHolder != null && accountHolder.isNotEmpty) 'account_holder': accountHolder,
+      });
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        await loadSmartMenuCommissions();
+        return (ok: true, message: 'تم تقديم طلب سحب العمولات بنجاح');
+      }
+      final msg = (res.body is Map ? res.body['message']?.toString() : null) ?? 'something_went_wrong'.tr;
+      return (ok: false, message: msg);
+    } catch (e) {
+      return (ok: false, message: 'something_went_wrong'.tr);
+    }
+  }
 }
