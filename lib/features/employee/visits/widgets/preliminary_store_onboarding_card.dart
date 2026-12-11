@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sixam_mart/api/api_client.dart';
+import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import 'package:sixam_mart/features/employee/services/offline_visit_storage_service.dart';
 import 'package:sixam_mart/features/employee/services/offline_visit_sync_manager.dart';
 import '../models/preliminary_store_qr_model.dart';
@@ -249,293 +251,594 @@ class _PreliminaryStoreOnboardingCardState
     });
   }
 
+  static const Color _primaryGreen = Color(0xFF30913F);
+
+  Widget _buildSecondaryActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+    required Color bgColor,
+    required Color borderColor,
+    required Color textColor,
+  }) {
+    return SizedBox(
+      height: 44,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: bgColor,
+          foregroundColor: textColor,
+          side: BorderSide(color: borderColor),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon, size: 17, color: _primaryGreen),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'Tajawal',
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({
+    required String label,
+    required Color fillColor,
+    required Color borderColor,
+    required Color labelColor,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        fontSize: 13,
+        color: labelColor,
+      ),
+      filled: true,
+      fillColor: fillColor,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _primaryGreen, width: 1.4),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1C2028) : Colors.white;
-    final borderColor =
-        isDark ? const Color(0xFF2B3240) : const Color(0xFFD1F1DF);
+    return GetBuilder<ThemeController>(
+      builder: (themeCtrl) {
+        final isDark = themeCtrl.darkTheme;
+        final cardBg = isDark ? const Color(0xFF1C2028) : Colors.white;
+        final surfaceBg =
+            isDark ? const Color(0xFF121418) : const Color(0xFFF6F5F8);
+        final secondaryBtnBg =
+            isDark ? const Color(0xFF232833) : const Color(0xFFF9FAFB);
+        final textColor = isDark ? Colors.white : const Color(0xFF111B18);
+        final subTextColor =
+            isDark ? const Color(0xFF9CA3AF) : const Color(0xFF555555);
+        final borderColor =
+            isDark ? const Color(0xFF2B3240) : const Color(0xFFE5E7EB);
 
-    return Container(
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF30913F).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2,
-                  color: Color(0xFF30913F),
-                  size: 20,
-                ),
+        final stageKey = _qrModel?.lifecycleStage ?? 'preliminary';
+        final stageLabel = stageKey.tr;
+        final isStagePositive = _qrModel?.isContracted == true ||
+            stageKey == 'contracted' ||
+            stageKey == 'activated' ||
+            stageKey == 'active';
+        final stageBg = isStagePositive
+            ? _primaryGreen.withValues(alpha: 0.12)
+            : (isDark
+                ? const Color(0xFF2A2418)
+                : const Color(0xFFFFF7ED));
+        final stageFg = isStagePositive
+            ? _primaryGreen
+            : (isDark
+                ? const Color(0xFFFBBF24)
+                : const Color(0xFFB45309));
+
+        return Container(
+          margin: const EdgeInsets.only(top: 16),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x0D000000),
+                blurRadius: 4,
+                offset: Offset(0, 2),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'unified_store_qr_onboarding'.tr,
-                  style: const TextStyle(
-                    fontFamily: 'Tajawal',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (_qrModel != null)
-                Chip(
-                  label: Text(
-                    '#${_qrModel!.storeId} • ${_qrModel!.lifecycleStage}',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          if (_isQueuedOffline)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.amber.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
                 children: <Widget>[
-                  const Icon(Icons.cloud_off, size: 18, color: Colors.orange),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'preliminary_store_queued_offline'.tr,
-                      style: const TextStyle(fontSize: 12),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _primaryGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: _isBusy ? null : () => _createPreliminaryStore(),
-                    child: Text('retry_sync'.tr),
-                  ),
-                ],
-              ),
-            ),
-
-          if (_errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                _errorMessage!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-
-          if (_qrModel == null) ...<Widget>[
-            TextField(
-              controller: _phoneController,
-              decoration: InputDecoration(
-                labelText: 'merchant_phone'.tr,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _crController,
-              decoration: InputDecoration(
-                labelText: 'commercial_registration_number'.tr,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF30913F),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: _isBusy ? null : () => _createPreliminaryStore(),
-              icon: _isBusy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.add_business_outlined, size: 18),
-              label: Text('create_preliminary_store_and_qr'.tr),
-            ),
-          ],
-
-          if (_duplicates.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 12),
-            Text(
-              'potential_duplicates_found'.tr,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: Colors.orange,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ..._duplicates.map(
-              (Map<String, dynamic> d) => ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text('${d['name'] ?? ''} (#${d['id']})'),
-                trailing: TextButton(
-                  onPressed: _isBusy
-                      ? null
-                      : () => _reuseExistingStore(
-                            int.tryParse('${d['id']}') ?? 0,
-                          ),
-                  child: Text('reuse_store'.tr),
-                ),
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _isBusy
-                  ? null
-                  : () => _createPreliminaryStore(confirmDistinctBranch: true),
-              icon: const Icon(Icons.account_tree_outlined, size: 16),
-              label: Text('confirm_distinct_branch'.tr),
-            ),
-          ],
-
-          if (_qrModel != null) ...<Widget>[
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: QrImageView(
-                  data: _qrModel!.unifiedQrUrl,
-                  version: QrVersions.auto,
-                  size: 160,
-                  backgroundColor: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text(
-                _qrModel!.unifiedQrUrl,
-                style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(
-                      ClipboardData(text: _qrModel!.unifiedQrUrl),
-                    );
-                    Get.snackbar('copied'.tr, _qrModel!.unifiedQrUrl);
-                  },
-                  icon: const Icon(Icons.copy, size: 16),
-                  label: Text('copy_link'.tr),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => Share.share(_qrModel!.unifiedQrUrl),
-                  icon: const Icon(Icons.share, size: 16),
-                  label: Text('share_qr'.tr),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _isBusy ? null : _issueClaimToken,
-                  icon: const Icon(Icons.vpn_key_outlined, size: 16),
-                  label: Text('issue_merchant_claim_token'.tr),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Get.to(() => GrowthSmartMenuScreen(
-                          storeId: _qrModel!.storeId,
-                          storeName: _qrModel!.storeName,
-                        ));
-                  },
-                  icon: const Icon(Icons.restaurant_menu_outlined, size: 16),
-                  label: Text('manage_store_menu'.tr),
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF30913F),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: _isBusy || _qrModel!.isContracted
-                      ? null
-                      : _completeContracting,
-                  icon: const Icon(Icons.verified_outlined, size: 16),
-                  label: Text(
-                    _qrModel!.isContracted
-                        ? 'store_contracted'.tr
-                        : 'complete_contracting'.tr,
-                  ),
-                ),
-              ],
-            ),
-            if (_issuedClaimToken != null) ...<Widget>[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF30913F).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          _issuedClaimToken!,
-                          style: const TextStyle(
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
+                    child: Center(
+                      child: SvgPicture.asset(
+                        'assets/image/figma_kpi_qr_scan.svg',
+                        width: 20,
+                        height: 20,
+                        colorFilter: const ColorFilter.mode(
+                          _primaryGreen,
+                          BlendMode.srcIn,
                         ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: _issuedClaimToken!),
-                        );
-                        Get.snackbar('copied'.tr, 'merchant_claim_token'.tr);
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'unified_store_qr_onboarding'.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+                  if (_qrModel != null) ...<Widget>[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: stageBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: stageFg.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Text(
+                        '$stageLabel · #${_qrModel!.storeId}',
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: stageFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              if (_isQueuedOffline)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF2A2418)
+                        : const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      SvgPicture.asset(
+                        'assets/image/figma_visit_warning.svg',
+                        width: 18,
+                        height: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'preliminary_store_queued_offline'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 12,
+                            color: textColor,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed:
+                            _isBusy ? null : () => _createPreliminaryStore(),
+                        child: Text(
+                          'retry_sync'.tr,
+                          style: const TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontWeight: FontWeight.w700,
+                            color: _primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              if (_errorMessage != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF2B1A1D)
+                        : const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .error
+                          .withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+
+              if (_qrModel == null) ...<Widget>[
+                TextField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    color: textColor,
+                  ),
+                  decoration: _fieldDecoration(
+                    label: 'merchant_phone'.tr,
+                    fillColor: surfaceBg,
+                    borderColor: borderColor,
+                    labelColor: subTextColor,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _crController,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    color: textColor,
+                  ),
+                  decoration: _fieldDecoration(
+                    label: 'commercial_registration_number'.tr,
+                    fillColor: surfaceBg,
+                    borderColor: borderColor,
+                    labelColor: subTextColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryGreen,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed:
+                        _isBusy ? null : () => _createPreliminaryStore(),
+                    icon: _isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.add_business_outlined, size: 18),
+                    label: Text(
+                      'create_preliminary_store_and_qr'.tr,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+
+              if (_duplicates.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 12),
+                Text(
+                  'potential_duplicates_found'.tr,
+                  style: const TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: Colors.orange,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ..._duplicates.map(
+                  (Map<String, dynamic> d) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      '${d['name'] ?? ''} (#${d['id']})',
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        color: textColor,
+                      ),
+                    ),
+                    trailing: TextButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () => _reuseExistingStore(
+                                int.tryParse('${d['id']}') ?? 0,
+                              ),
+                      child: Text(
+                        'reuse_store'.tr,
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontWeight: FontWeight.w700,
+                          color: _primaryGreen,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: 42,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textColor,
+                      side: BorderSide(color: borderColor),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _isBusy
+                        ? null
+                        : () => _createPreliminaryStore(
+                              confirmDistinctBranch: true,
+                            ),
+                    icon: const Icon(Icons.account_tree_outlined, size: 16),
+                    label: Text(
+                      'confirm_distinct_branch'.tr,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+
+              if (_qrModel != null) ...<Widget>[
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: QrImageView(
+                      data: _qrModel!.displayQrUrl,
+                      version: QrVersions.auto,
+                      size: 164,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: surfaceBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      _qrModel!.displayQrUrl,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w600,
+                        color: subTextColor,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _buildSecondaryActionButton(
+                        icon: Icons.copy_rounded,
+                        label: 'copy_link'.tr,
+                        bgColor: secondaryBtnBg,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: _qrModel!.displayQrUrl),
+                          );
+                          Get.snackbar('copied'.tr, _qrModel!.displayQrUrl);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSecondaryActionButton(
+                        icon: Icons.share_outlined,
+                        label: 'share_qr'.tr,
+                        bgColor: secondaryBtnBg,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        onPressed: () => Share.share(_qrModel!.displayQrUrl),
+                      ),
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _buildSecondaryActionButton(
+                        icon: Icons.restaurant_menu_rounded,
+                        label: 'manage_store_menu'.tr,
+                        bgColor: secondaryBtnBg,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        onPressed: () {
+                          Get.to(() => GrowthSmartMenuScreen(
+                                storeId: _qrModel!.storeId,
+                                storeName: _qrModel!.storeName,
+                              ));
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildSecondaryActionButton(
+                        icon: Icons.vpn_key_outlined,
+                        label: 'issue_merchant_claim_token'.tr,
+                        bgColor: secondaryBtnBg,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        onPressed: _isBusy ? null : _issueClaimToken,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryGreen,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          _primaryGreen.withValues(alpha: 0.45),
+                      disabledForegroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _isBusy || _qrModel!.isContracted
+                        ? null
+                        : _completeContracting,
+                    icon: const Icon(Icons.verified_outlined, size: 18),
+                    label: Text(
+                      _qrModel!.isContracted
+                          ? 'store_contracted'.tr
+                          : 'complete_contracting'.tr,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_issuedClaimToken != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _primaryGreen.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _primaryGreen.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _issuedClaimToken!,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: _issuedClaimToken!),
+                            );
+                            Get.snackbar('copied'.tr, 'merchant_claim_token'.tr);
+                          },
+                          icon: Icon(
+                            Icons.copy_rounded,
+                            size: 18,
+                            color: _primaryGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ],
-          ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }
