@@ -8,7 +8,7 @@ import '../models/store_visit_model.dart';
 import 'merchant_objections_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'visit_photo_documentation_screen.dart';
-import '../widgets/preliminary_store_onboarding_card.dart';
+// import '../widgets/preliminary_store_onboarding_card.dart';
 
 class ActiveStoreVisitScreen extends StatelessWidget {
   final StoreVisitModel visit;
@@ -121,8 +121,8 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                         purpleSubText,
                         purpleIconColor,
                       ),
-                      // Phase 02: Preliminary Store Onboarding, Canonical Unified Store QR & Contracting
-                      PreliminaryStoreOnboardingCard(visit: currentVisit),
+                      // Phase 02: Preliminary Store Onboarding, Canonical Unified Store QR & Contracting (disabled per user request)
+                      // PreliminaryStoreOnboardingCard(visit: currentVisit),
 
                       const SizedBox(height: 16),
 

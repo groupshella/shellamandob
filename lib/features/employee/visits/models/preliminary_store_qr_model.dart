@@ -4,6 +4,8 @@ class PreliminaryStoreQrModel {
   final int? vendorId;
   final String storeName;
   final String token;
+  final String? shortCode;
+  final String? shortUrl;
   final String unifiedQrUrl;
   final String deepLink;
   final String lifecycleStage;
@@ -17,6 +19,8 @@ class PreliminaryStoreQrModel {
     this.vendorId,
     required this.storeName,
     required this.token,
+    this.shortCode,
+    this.shortUrl,
     required this.unifiedQrUrl,
     required this.deepLink,
     required this.lifecycleStage,
@@ -24,6 +28,9 @@ class PreliminaryStoreQrModel {
     required this.menuEnabled,
     this.onboardedByMarketerId,
   });
+
+  String get displayQrUrl =>
+      (shortUrl != null && shortUrl!.isNotEmpty) ? shortUrl! : unifiedQrUrl;
 
   factory PreliminaryStoreQrModel.fromJson(Map<String, dynamic> json) {
     final data = (json['data'] is Map<String, dynamic>)
@@ -57,6 +64,8 @@ class PreliminaryStoreQrModel {
       storeName: (data['store_name'] ?? '').toString(),
       token: (data['token'] ?? data['referral_code'] ?? '').toString(),
       unifiedQrUrl: (data['unified_qr_url'] ?? '').toString(),
+      shortCode: data['short_code']?.toString(),
+      shortUrl: data['short_url']?.toString(),
       deepLink: (data['deep_link'] ?? '').toString(),
       lifecycleStage: (data['lifecycle_stage'] ?? 'preliminary').toString(),
       isContracted: parseBool(data['is_contracted']),

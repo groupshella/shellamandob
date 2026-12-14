@@ -101,4 +101,55 @@ void main() {
     expect(forUserA.first.name, 'GS A Store');
     expect(forUserB, isEmpty);
   });
+
+  test('PreliminaryStoreQrModel prefers canonical shortUrl for displayQrUrl when present', () {
+    final withShort = PreliminaryStoreCreateResponse.fromJson({
+      'status': 'success',
+      'data': {
+        'created': true,
+        'idempotent_replay': false,
+        'store_id': 9502,
+        'unified_qr': {
+          'qr_id': 12,
+          'store_id': 9502,
+          'store_name': 'Short QR Cafe',
+          'token': 'abc123',
+          'unified_qr_url': 'https://shellafood.com/store/9502?ref=abc123',
+          'short_code': 'K7M4P',
+          'short_url': 'https://shellafood.com/q/K7M4P',
+          'deep_link': 'shella://store/9502?ref=abc123',
+          'lifecycle_stage': 'preliminary',
+          'is_contracted': false,
+          'menu_enabled': false,
+        },
+      },
+    }, statusCode: 201);
+
+    expect(withShort.unifiedQr?.shortCode, 'K7M4P');
+    expect(withShort.unifiedQr?.shortUrl, 'https://shellafood.com/q/K7M4P');
+    expect(withShort.unifiedQr?.displayQrUrl, 'https://shellafood.com/q/K7M4P');
+
+    final withoutShort = PreliminaryStoreCreateResponse.fromJson({
+      'status': 'success',
+      'data': {
+        'created': true,
+        'store_id': 9503,
+        'unified_qr': {
+          'qr_id': 13,
+          'store_id': 9503,
+          'store_name': 'Legacy QR Cafe',
+          'token': 'xyz789',
+          'unified_qr_url': 'https://shellafood.com/store/9503?ref=xyz789',
+          'deep_link': 'shella://store/9503?ref=xyz789',
+          'lifecycle_stage': 'preliminary',
+        },
+      },
+    }, statusCode: 200);
+
+    expect(withoutShort.unifiedQr?.shortUrl, isNull);
+    expect(
+      withoutShort.unifiedQr?.displayQrUrl,
+      'https://shellafood.com/store/9503?ref=xyz789',
+    );
+  });
 }
