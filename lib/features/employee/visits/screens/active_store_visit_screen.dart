@@ -7,7 +7,7 @@ import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import 'merchant_objections_screen.dart';
 import 'store_visit_map_screen.dart';
-import 'visit_photo_documentation_screen.dart';
+import 'visit_documentation_stepper_screen.dart';
 import 'visit_summary_screen.dart';
 import 'visit_drafts_screen.dart';
 import 'follow_up_task_screen.dart';
@@ -728,7 +728,7 @@ class ActiveStoreVisitScreen extends StatelessWidget {
             height: 48,
             child: ElevatedButton(
               onPressed: () {
-                Get.to(() => VisitPhotoDocumentationScreen(
+                Get.to(() => VisitDocumentationStepperScreen(
                       visit: currentVisit,
                     ));
               },

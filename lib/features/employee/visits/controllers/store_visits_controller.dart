@@ -542,6 +542,13 @@ class StoreVisitsController extends GetxController {
   DateTime? _insidePhotoCapturedTime;
   DateTime? get insidePhotoCapturedTime => _insidePhotoCapturedTime;
 
+  void setInsideImageFromCamera(String path) {
+    _insideImagePath = path;
+    _insidePhotoCapturedTime = DateTime.now();
+    registerActivity();
+    update();
+  }
+
   bool _isConfidentialReportExpanded = false;
   bool get isConfidentialReportExpanded => _isConfidentialReportExpanded;
 
