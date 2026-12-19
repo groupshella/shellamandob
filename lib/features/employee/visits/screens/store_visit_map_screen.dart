@@ -653,6 +653,7 @@ class _StoreVisitMapScreenState extends State<StoreVisitMapScreen> {
                         controller.resumeVisit(visit);
                         Get.to(() => VisitSummaryScreen(visit: visit, isReadOnly: false));
                       } else {
+                        if (!controller.canStartVisit(showWarning: true)) return;
                         Get.to<StorePreVisitVerifyResult>(
                           () => StorePreVisitVerifyScreen(
                             storeId: visit.storeId,

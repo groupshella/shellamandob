@@ -186,7 +186,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
       await ctrl.initialize();
-      if (!mounted) {
+      if (!mounted || _step != _VerifyStep.camera) {
         await ctrl.dispose();
         return;
       }
@@ -973,7 +973,8 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                 color: const Color(0xFF101311),
                 alignment: Alignment.center,
                 child: InkWell(
-                  onTap: (_takingPicture ||
+                  onTap: (_cameraInitializing ||
+                          _takingPicture ||
                           (_cameraUnavailable && !kDebugMode))
                       ? null
                       : _takeLivePhoto,
