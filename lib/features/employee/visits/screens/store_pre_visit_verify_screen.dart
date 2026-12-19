@@ -114,6 +114,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
         },
       );
       final data = res.body is Map ? (res.body['data'] as Map?) : null;
+      if (!mounted) return;
       if (res.statusCode == 200 && data != null) {
         final loc = data['location'] as Map?;
         final own = data['ownership'] as Map?;
@@ -146,8 +147,10 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
             ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
             : const LatLng(24.7136, 46.6753);
 
-        final bool canProceed = _ownershipStatus == 'new' || _ownershipStatus == 'under_review';
+        final bool isLocationError = _locationVerdict == 'outside' || _locationVerdict == 'inaccurate';
         final bool isBlocked = _ownershipStatus == 'linked_other';
+        final bool canProceed = _locationVerdict == 'inside' &&
+            (_ownershipStatus == 'new' || _ownershipStatus == 'under_review');
 
         return Scaffold(
           backgroundColor: bg,
@@ -305,7 +308,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isBlocked
+                      color: (isBlocked || isLocationError)
                           ? (isDark ? const Color(0xFF3A1618) : const Color(0xFFFEE2E2))
                           : (isDark ? const Color(0xFF163E20) : const Color(0xFFE8F5E9)),
                       borderRadius: BorderRadius.circular(12),
@@ -316,7 +319,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                         fontFamily: 'Tajawal',
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: isBlocked
+                        color: (isBlocked || isLocationError)
                             ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
                             : (isDark ? const Color(0xFF81C784) : _primaryGreen),
                       ),
@@ -328,7 +331,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                 SizedBox(
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: _isVerifying
+                    onPressed: (_isVerifying || isBlocked)
                         ? null
                         : (canProceed
                             ? () {
