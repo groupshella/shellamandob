@@ -37,6 +37,11 @@ class DailyProductivityView extends StatelessWidget {
               // 1. Top 4 Individual KPI Cards Grid (Figma Frame 2085665812)
               _buildKpiGrid(data.kpis, cardBg, borderColor, subTextColor, isDark),
 
+              const SizedBox(height: 10),
+
+              // 1b. Three Visit Grades Breakdown (Successful / Effort / Uncounted)
+              _buildVisitGradesCard(data.visitGrades, cardBg, borderColor, textColor, subTextColor, isDark),
+
               const SizedBox(height: 12),
 
               // 2. Three Targets Row (الهدف اليومي للزيارات | تارجت التجار شهرياً | تارجت شبكة المسوقين)
@@ -71,6 +76,113 @@ class DailyProductivityView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  // 1b. Three Visit Grades Breakdown (Successful / Effort / Uncounted)
+  Widget _buildVisitGradesCard(
+    VisitGradesBreakdown grades,
+    Color cardBg,
+    Color borderColor,
+    Color textColor,
+    Color subTextColor,
+    bool isDark,
+  ) {
+    Widget buildGradePill({
+      required String label,
+      required int count,
+      required Color color,
+      required Color bg,
+      required IconData icon,
+    }) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(height: 4),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: subTextColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'visit_grades_title'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: textColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              buildGradePill(
+                label: 'visit_grade_successful'.tr,
+                count: grades.successful,
+                color: isDark ? const Color(0xFF81C784) : const Color(0xFF30913F),
+                bg: isDark ? const Color(0xFF132D1B) : const Color(0xFFE8F5E9),
+                icon: Icons.check_circle_outline_rounded,
+              ),
+              const SizedBox(width: 8),
+              buildGradePill(
+                label: 'visit_grade_effort'.tr,
+                count: grades.effort,
+                color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                bg: isDark ? const Color(0xFF3B280E) : const Color(0xFFFEF3C7),
+                icon: Icons.directions_walk_rounded,
+              ),
+              const SizedBox(width: 8),
+              buildGradePill(
+                label: 'visit_grade_uncounted'.tr,
+                count: grades.uncounted,
+                color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+                bg: isDark ? const Color(0xFF3A1618) : const Color(0xFFFEE2E2),
+                icon: Icons.cancel_outlined,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

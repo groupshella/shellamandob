@@ -131,11 +131,17 @@ class EmployeeShiftModel {
     return startTimeText.replaceAll('ص', 'AM').replaceAll('م', 'PM');
   }
 
+  String get liveShiftCounter {
+    final int secs = actualWorkSeconds < 0 ? 0 : actualWorkSeconds;
+    final int h = secs ~/ 3600;
+    final int m = (secs % 3600) ~/ 60;
+    final int s = secs % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
   String get localizedWorkedTime {
-    if (actualWorkSeconds > 0) {
-      final int h = actualWorkSeconds ~/ 3600;
-      final int m = (actualWorkSeconds % 3600) ~/ 60;
-      return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} ${'hour_unit'.tr}';
+    if (status == ShiftStatus.active || status == ShiftStatus.onBreak || actualWorkSeconds > 0) {
+      return liveShiftCounter;
     }
     if (workedTimeText.isNotEmpty) {
       final lang = Get.locale?.languageCode ?? 'ar';
@@ -143,7 +149,7 @@ class EmployeeShiftModel {
       final timePart = workedTimeText.replaceAll(RegExp(r'[^0-9:]'), '').trim();
       return '$timePart ${'hour_unit'.tr}';
     }
-    return '00:00 ${'hour_unit'.tr}';
+    return '00:00:00';
   }
 
   String get localizedOvertimeHours {

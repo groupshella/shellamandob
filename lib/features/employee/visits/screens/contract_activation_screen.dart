@@ -374,6 +374,39 @@ class _ContractActivationScreenState extends State<ContractActivationScreen> {
                           ),
                         ],
                       ),
+                      if (!activation.windowStarted) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF163E20) : const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 15,
+                                color: isDark ? const Color(0xFF81C784) : const Color(0xFF247832),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  activation.timerStatusText.isNotEmpty
+                                      ? activation.timerStatusText
+                                      : 'activation_window_starts_on_launch'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B5E20),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 2),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
