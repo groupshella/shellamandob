@@ -1558,7 +1558,7 @@ class StoreVisitsController extends GetxController {
           res = await Get.find<ApiClient>().postData(uri, payload);
         }
 
-        if (res.statusCode == 200) {
+        if (res.statusCode == 200 || res.statusCode == 201) {
           showCustomSnackBar(
             'تم توثيق وإنهاء الزيارة بنجاح ومزامنتها مع الإدارة',
             isError: false,
@@ -1567,6 +1567,7 @@ class StoreVisitsController extends GetxController {
         } else {
           final errorMsg = resolveVisitErrorMessage(res);
           showCustomSnackBar(errorMsg, isError: true, showDuration: 4);
+          return false;
         }
       }
     } catch (e) {

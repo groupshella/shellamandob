@@ -762,12 +762,12 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                 if (chosen == null) return;
                 controller.setPipelineStep(chosen.pipelineStep);
                 final updated = currentVisit.copyWith(pipelineStep: chosen.pipelineStep);
-                if (chosen.key == 'owner_absent') {
+                if (chosen.key == 'decision_maker_absent') {
                   Get.to(() => VisitDocumentationStepperScreen(
                         visit: updated,
                         flow: VisitDocumentationFlow.decisionMakerAbsent,
                       ));
-                } else if (chosen.key == 'refused') {
+                } else if (chosen.key == 'rejected') {
                   Get.to(() => VisitDocumentationStepperScreen(
                         visit: updated,
                         flow: VisitDocumentationFlow.contractRefused,

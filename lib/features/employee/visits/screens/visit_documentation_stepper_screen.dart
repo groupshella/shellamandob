@@ -12,6 +12,8 @@ import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import '../widgets/add_store_contact_sheet.dart';
 import '../widgets/merchant_promo_library_bottom_sheet.dart';
+import '../../screens/employee_main_screen.dart';
+import 'contract_signing_screen.dart';
 import 'follow_up_scheduled_success_screen.dart';
 import 'submit_visit_summary_screen.dart';
 
@@ -402,10 +404,33 @@ class _VisitDocumentationStepperScreenState
       interestStatus: controller.selectedInterestStatus,
       pipelineStep: pipelineOverride ?? controller.selectedPipelineStep,
       obstaclesNotes: controller.obstaclesController.text.trim(),
+      closingReason: (controller.selectedClosingReason?.isNotEmpty == true)
+          ? controller.selectedClosingReason
+          : (controller.otherReasonController.text.trim().isNotEmpty
+              ? controller.otherReasonController.text.trim()
+              : null),
+      closingReasonOtherDetails:
+          controller.otherReasonController.text.trim().isNotEmpty
+              ? controller.otherReasonController.text.trim()
+              : null,
       nextFollowUpCommitments: controller.commitmentsController.text.trim(),
       nextFollowUpDate: followUpDateTime,
       visitStatus: statusOverride ?? widget.visit.visitStatus,
     );
+  }
+
+  void _prepareRefusedContactFlagIfOptionalEmpty(
+      StoreVisitsController controller) {
+    if (widget.flow != VisitDocumentationFlow.contractRefused) return;
+    final hasName = controller.managerNameController.text.trim().isNotEmpty;
+    final hasPhone = controller.phoneController.text.trim().length >= 8;
+    if (!hasName || !hasPhone) {
+      controller.setContactRefused(true);
+      if (controller.contactRefusedNotesController.text.trim().length < 5) {
+        controller.contactRefusedNotesController.text =
+            'merchant_refused_contract_default_reason'.tr;
+      }
+    }
   }
 
   Future<void> _submitFollowUpAndFinish(StoreVisitsController controller) async {
@@ -416,6 +441,7 @@ class _VisitDocumentationStepperScreenState
     }
     setState(() => _submitting = true);
     try {
+      _prepareRefusedContactFlagIfOptionalEmpty(controller);
       final scheduled = DateTime(
         _followUpDate!.year,
         _followUpDate!.month,
@@ -435,7 +461,8 @@ class _VisitDocumentationStepperScreenState
       final ok = await controller.submitAndFinishVisit(targetVisit: updated);
       if (!mounted) return;
       if (ok) {
-        final dateText = DateFormat('d MMM yyyy').format(scheduled);
+        final locale = Get.locale?.languageCode ?? 'ar';
+        final dateText = DateFormat('d MMM yyyy', locale).format(scheduled);
         final timeText = _followUpTime!.format(context);
         Get.offAll(() => FollowUpScheduledSuccessScreen(
               storeName: updated.storeName,
@@ -452,6 +479,7 @@ class _VisitDocumentationStepperScreenState
       StoreVisitsController controller) async {
     setState(() => _submitting = true);
     try {
+      _prepareRefusedContactFlagIfOptionalEmpty(controller);
       final updated = _buildUpdatedVisit(
         controller,
         statusOverride: StoreVisitStatus.completed,
@@ -460,7 +488,8 @@ class _VisitDocumentationStepperScreenState
       final ok = await controller.submitAndFinishVisit(targetVisit: updated);
       if (!mounted) return;
       if (ok) {
-        Get.back();
+        controller.loadVisits();
+        Get.offAll(() => const EmployeeMainScreen());
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -476,6 +505,18 @@ class _VisitDocumentationStepperScreenState
         controller.registerActivity();
       } else {
         final updatedVisit = _buildUpdatedVisit(controller);
+        if (controller.selectedPipelineStep ==
+            StorePipelineStep.contractSigned) {
+          final crDigits =
+              controller.crNumberController.text.replaceAll(RegExp(r'\D'), '');
+          if (crDigits.length != 10) {
+            Get.snackbar('', 'cr_required_for_contract'.tr,
+                snackPosition: SnackPosition.BOTTOM);
+            return;
+          }
+          Get.to(() => ContractSigningScreen(visit: updatedVisit));
+          return;
+        }
         Get.to(() => SubmitVisitSummaryScreen(
               visit: updatedVisit,
               isReadOnly: false,
@@ -1640,7 +1681,7 @@ class _VisitDocumentationStepperScreenState
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: TextField(
-                      controller: controller.obstaclesController,
+                      controller: controller.otherReasonController,
                       onChanged: (_) => controller.registerActivity(),
                       style: TextStyle(
                         fontFamily: 'Tajawal',
@@ -2120,8 +2161,9 @@ class _VisitDocumentationStepperScreenState
     final inputBg = isDark ? Colors.white10 : _cardGray;
     final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
 
+    final locale = Get.locale?.languageCode ?? 'ar';
     final dateLabel = _followUpDate != null
-        ? DateFormat('d/M/yyyy').format(_followUpDate!)
+        ? DateFormat('d/M/yyyy', locale).format(_followUpDate!)
         : 'dd / mm / yyyy';
     final timeLabel =
         _followUpTime != null ? _followUpTime!.format(context) : '-- : --';

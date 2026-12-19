@@ -4721,5 +4721,7 @@
   "followup_notes_optional_label": "ملاحظات المتابعة (اختياري)",
   "followup_notes_hint": "أضف أي ملاحظات مفيدة...",
   "schedule_followup_btn": "جدولة المتابعة",
-  "select_date_and_time_first": "يرجى تحديد تاريخ ووقت المتابعة أولاً"
+  "select_date_and_time_first": "يرجى تحديد تاريخ ووقت المتابعة أولاً",
+  "cr_required_for_contract": "رقم السجل التجاري (10 أرقام) مطلوب لإتمام التعاقد والتوقيع.",
+  "merchant_refused_contract_default_reason": "رفض التاجر التعاقد ولم يقدّم بيانات التواصل."
 }

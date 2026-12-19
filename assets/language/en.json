@@ -4721,5 +4721,7 @@
   "followup_notes_optional_label": "Follow-up Notes (Optional)",
   "followup_notes_hint": "Add any helpful notes...",
   "schedule_followup_btn": "Schedule Follow-up",
-  "select_date_and_time_first": "Please select follow-up date and time first"
+  "select_date_and_time_first": "Please select follow-up date and time first",
+  "cr_required_for_contract": "A 10-digit Commercial Register number is required to sign the contract.",
+  "merchant_refused_contract_default_reason": "Merchant refused the contract and did not provide contact details."
 }
