@@ -954,12 +954,27 @@ class StoreVisitsController extends GetxController {
       _startVisitTimer();
       update();
 
-      // Call backend API with safety check
+      // Call backend API with safety check (multipart front_image + GPS when verified via A3)
       if (Get.isRegistered<ApiClient>()) {
-        final res = await Get.find<ApiClient>().postData(
-          '${AppConstants.marketerVisitsUri}/${visit.id}/start',
-          {},
-        );
+        final startUri = '${AppConstants.marketerVisitsUri}/${visit.id}/start';
+        final localFront = (visit.frontImagePath ?? '').trim();
+        final fields = <String, String>{
+          'store_name': visit.storeName,
+          if (visit.latitude != null) 'latitude': visit.latitude!.toString(),
+          if (visit.longitude != null) 'longitude': visit.longitude!.toString(),
+        };
+        final Response res;
+        if (localFront.isNotEmpty &&
+            !localFront.startsWith('http') &&
+            File(localFront).existsSync()) {
+          res = await Get.find<ApiClient>().postMultipartData(
+            startUri,
+            fields,
+            [MultipartBody('front_image', XFile(localFront))],
+          );
+        } else {
+          res = await Get.find<ApiClient>().postData(startUri, fields);
+        }
         if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
           final visitData = res.body['data']['visit'];
           if (visitData != null && visitData['started_at'] != null) {

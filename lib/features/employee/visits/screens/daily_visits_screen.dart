@@ -834,6 +834,8 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                           ? verifyRes.storeName.trim()
                           : visit.storeName,
                       frontImagePath: verifyRes.storefrontPhoto?.path ?? visit.frontImagePath,
+                      latitude: verifyRes.latitude ?? visit.latitude,
+                      longitude: verifyRes.longitude ?? visit.longitude,
                     );
                     final success = await controller.startVisit(verifiedVisit);
                     if (success) {
