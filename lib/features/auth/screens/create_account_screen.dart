@@ -266,40 +266,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                     color: const Color(0xFFE53935))),
                           ],
                           const SizedBox(height: Dimensions.paddingSizeLarge),
-                          // "Email" in headline + "(optional)" in muted grey.
-                          Padding(
-                            padding: const EdgeInsets.only(
-                                bottom: Dimensions.paddingSizeSmall),
-                            child: Text.rich(TextSpan(children: [
-                              TextSpan(
-                                  text: 'email_label'.tr,
-                                  style: tajawalBold.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.6,
-                                      color: _kHeadlineColor)),
-                              TextSpan(
-                                  text: ' ${'optional_label'.tr}',
-                                  style: tajawalMedium.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.6,
-                                      color: _kDisabledInputColor)),
-                            ])),
-                          ),
-                          _field(
-                            controller: _emailController,
-                            focusNode: _emailFocus,
-                            hint: 'write_email'.tr,
-                            inputType: TextInputType.emailAddress,
-                            inputAction: TextInputAction.done,
-                            // Email is optional.
-                            validator: (value) =>
-                                (value == null || value.trim().isEmpty)
-                                    ? null
-                                    : ValidateCheck.validateEmail(value),
-                          ),
-                          const SizedBox(height: Dimensions.paddingSizeLarge),
                           _label('phone_number_label'.tr),
                           _lockedPhoneField(authController.otpPhone),
                           const SizedBox(height: Dimensions.paddingSizeDefault),

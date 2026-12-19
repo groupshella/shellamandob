@@ -4529,5 +4529,11 @@
   "issue_merchant_claim_token": "Issue Merchant Claim Token",
   "merchant_claim_token": "Merchant Claim Token",
   "complete_contracting": "Complete Contracting",
-  "store_contracted": "Store contracted successfully"
+  "store_contracted": "Store contracted successfully",
+  "merchant_refused_contact_data": "Merchant refused to share contact data",
+  "merchant_refused_contact_hint": "You can close this visit directly after adding brief visit notes describing what happened.",
+  "visit_grades_title": "Three Visit Grades",
+  "visit_grade_successful": "Successful",
+  "visit_grade_effort": "Effort",
+  "visit_grade_uncounted": "Uncounted"
 }

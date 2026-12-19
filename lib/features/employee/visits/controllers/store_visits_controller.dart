@@ -59,6 +59,17 @@ class StoreVisitsController extends GetxController {
         : 0;
   }
 
+  // Item 2: Allow closing visit when merchant refuses to share contact data
+  bool _contactRefused = false;
+  bool get contactRefused => _contactRefused;
+
+  void setContactRefused(bool refused) {
+    if (_contactRefused != refused) {
+      _contactRefused = refused;
+      update();
+    }
+  }
+
   // G05: Smart Analysis Feature Flag (defaults to disabled until management approval)
   bool _isSmartAnalysisEnabled = false;
   bool get isSmartAnalysisEnabled => _isSmartAnalysisEnabled;
@@ -1355,8 +1366,13 @@ class StoreVisitsController extends GetxController {
             'close_accuracy': closePos.accuracy,
           },
           'store_name': updated.storeName,
-          'manager_name': updated.managerName,
-          'phone': updated.phone,
+          'manager_name': _contactRefused ? '' : updated.managerName,
+          'phone': _contactRefused ? '' : updated.phone,
+          'contact_refused': _contactRefused ? '1' : '0',
+          if (_contactRefused && (updated.obstaclesNotes ?? '').trim().isNotEmpty)
+            'visit_notes': (updated.obstaclesNotes ?? '').trim(),
+          if (_contactRefused && (updated.obstaclesNotes ?? '').trim().isEmpty && (updated.closingReason ?? '').trim().isNotEmpty)
+            'visit_notes': (updated.closingReason ?? '').trim(),
           'openings_count': updated.openingsCount,
           'cr_number': updated.crNumber,
           'decision_maker_name': updated.decisionMakerName,

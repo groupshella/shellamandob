@@ -34,7 +34,6 @@ class _NewUserSetupScreenState extends State<NewUserSetupScreen> {
   final FocusNode _phoneFocus = FocusNode();
   final FocusNode _referCodeFocus = FocusNode();
   final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _referCodeController = TextEditingController();
   String? _countryDialCode;
@@ -117,35 +116,24 @@ class _NewUserSetupScreenState extends State<NewUserSetupScreen> {
                   validator: (value) => ValidateCheck.validateEmptyText(value, 'please_enter_your_name'.tr),
                 ),
                 const SizedBox(height: Dimensions.paddingSizeExtraLarge),
-                _isSocial
-                    ? CustomTextField(
-                        titleText: 'xxx-xxx-xxxxx'.tr,
-                        labelText: 'phone'.tr,
-                        required: true,
-                        controller: _phoneController,
-                        focusNode: _phoneFocus,
-                        nextFocus: _referCodeFocus,
-                        inputType: TextInputType.phone,
-                        isPhone: true,
-                        onCountryChanged: (CountryCode countryCode) {
-                          _countryDialCode = countryCode.dialCode;
-                        },
-                        countryDialCode: _countryDialCode != null
-                            ? CountryCode.fromCountryCode(Get.find<SplashController>().configModel!.country!).code
-                            : Get.find<LocalizationController>().locale.countryCode,
-                        validator: (value) => ValidateCheck.validateEmptyText(value, 'please_enter_phone_number'.tr),
-                      )
-                    : CustomTextField(
-                        titleText: 'enter_email'.tr,
-                        labelText: 'email'.tr,
-                        required: true,
-                        controller: _emailController,
-                        focusNode: _emailFocus,
-                        nextFocus: _referCodeFocus,
-                        inputType: TextInputType.emailAddress,
-                        prefixIcon: CupertinoIcons.mail_solid,
-                        validator: (value) => ValidateCheck.validateEmail(value),
-                      ),
+                if (_isSocial)
+                  CustomTextField(
+                    titleText: 'xxx-xxx-xxxxx'.tr,
+                    labelText: 'phone'.tr,
+                    required: true,
+                    controller: _phoneController,
+                    focusNode: _phoneFocus,
+                    nextFocus: _referCodeFocus,
+                    inputType: TextInputType.phone,
+                    isPhone: true,
+                    onCountryChanged: (CountryCode countryCode) {
+                      _countryDialCode = countryCode.dialCode;
+                    },
+                    countryDialCode: _countryDialCode != null
+                        ? CountryCode.fromCountryCode(Get.find<SplashController>().configModel!.country!).code
+                        : Get.find<LocalizationController>().locale.countryCode,
+                    validator: (value) => ValidateCheck.validateEmptyText(value, 'please_enter_phone_number'.tr),
+                  ),
                 const SizedBox(height: Dimensions.paddingSizeExtraLarge),
                 (Get.find<SplashController>().configModel!.refEarningStatus == 1)
                     ? CustomTextField(
@@ -210,7 +198,7 @@ class _NewUserSetupScreenState extends State<NewUserSetupScreen> {
       name: name.isNotEmpty ? name : widget.name,
       phone: (widget.phone != null && widget.phone!.isNotEmpty) ? widget.phone : numberWithCountryCode,
       loginType: widget.loginType,
-      email: widget.email ?? _emailController.text.trim(),
+      email: widget.email ?? '',
       referCode: _referCodeController.text.trim(),
     );
     if (response.isSuccess) {

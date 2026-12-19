@@ -902,30 +902,85 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                       cardBg: cardBg,
                       borderColor: borderColor,
                       children: [
-                        _buildInputField(
-                          label: 'manager_name'.tr,
-                          controller: controller.managerNameController,
-                          hintText: 'enter_name'.tr,
-                          readOnly: !_isEditable,
-                          initialValue: currentVisit.managerName,
-                          onChanged: (_) => _syncInputsToController(controller),
-                          darkText: darkText,
-                          inputFill: inputFill,
-                          isDark: isDark,
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: controller.contactRefused
+                                ? (isDark ? const Color(0xFF3B280E) : const Color(0xFFFEF3C7))
+                                : inputFill,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: controller.contactRefused
+                                  ? const Color(0xFFD97706)
+                                  : borderColor,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.person_off_outlined,
+                                size: 18,
+                                color: controller.contactRefused
+                                    ? const Color(0xFFD97706)
+                                    : subText,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'merchant_refused_contact_data'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: darkText,
+                                  ),
+                                ),
+                              ),
+                              Switch.adaptive(
+                                value: controller.contactRefused,
+                                activeThumbColor: const Color(0xFFD97706),
+                                onChanged: _isEditable
+                                    ? (val) => controller.setContactRefused(val)
+                                    : null,
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        _buildInputField(
-                          label: 'phone_number'.tr,
-                          controller: controller.phoneController,
-                          hintText: '05XXXXXXXX',
-                          keyboardType: TextInputType.phone,
-                          readOnly: !_isEditable,
-                          initialValue: currentVisit.phone,
-                          onChanged: (_) => _syncInputsToController(controller),
-                          darkText: darkText,
-                          inputFill: inputFill,
-                          isDark: isDark,
-                        ),
+                        if (!controller.contactRefused) ...[
+                          _buildInputField(
+                            label: 'manager_name'.tr,
+                            controller: controller.managerNameController,
+                            hintText: 'enter_name'.tr,
+                            readOnly: !_isEditable,
+                            initialValue: currentVisit.managerName,
+                            onChanged: (_) => _syncInputsToController(controller),
+                            darkText: darkText,
+                            inputFill: inputFill,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInputField(
+                            label: 'phone_number'.tr,
+                            controller: controller.phoneController,
+                            hintText: '05XXXXXXXX',
+                            keyboardType: TextInputType.phone,
+                            readOnly: !_isEditable,
+                            initialValue: currentVisit.phone,
+                            onChanged: (_) => _syncInputsToController(controller),
+                            darkText: darkText,
+                            inputFill: inputFill,
+                            isDark: isDark,
+                          ),
+                        ] else
+                          Text(
+                            'merchant_refused_contact_hint'.tr,
+                            style: TextStyle(
+                              fontFamily: 'Tajawal',
+                              fontSize: 12,
+                              color: subText,
+                            ),
+                          ),
                       ],
                     ),
 
@@ -2266,50 +2321,54 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                 onPressed: () async {
                   final enteredCr = controller.crNumberController.text.trim();
                   final cleanCr = enteredCr.replaceAll(RegExp(r'\D'), '');
+                  final isContractSigned = controller.selectedPipelineStep ==
+                      StorePipelineStep.contractSigned;
 
-                  // Mandatory CR Validation: Must be entered, 10 digits, and verified
-                  if (cleanCr.isEmpty) {
+                  // CR is optional for opening/closing non-contract visits; required only for signed contracts
+                  if (isContractSigned && cleanCr.isEmpty) {
                     showCustomSnackBar(
                         'please_enter_or_scan_cr_to_continue'.tr,
                         isError: true);
                     return;
                   }
 
-                  if (cleanCr.length != 10) {
-                    showCustomSnackBar(
-                        'cr_number_must_be_10_digits'.tr,
-                        isError: true);
-                    return;
-                  }
+                  if (cleanCr.isNotEmpty) {
+                    if (cleanCr.length != 10) {
+                      showCustomSnackBar(
+                          'cr_number_must_be_10_digits'.tr,
+                          isError: true);
+                      return;
+                    }
 
-                  if (controller.isVerifyingCr) {
-                    showCustomSnackBar(
-                        'verifying_cr_please_wait'.tr,
-                        isError: false);
-                    return;
-                  }
+                    if (controller.isVerifyingCr) {
+                      showCustomSnackBar(
+                          'verifying_cr_please_wait'.tr,
+                          isError: false);
+                      return;
+                    }
 
-                  // If not yet verified for this 10-digit number, perform verification now
-                  if (controller.crVerificationResult == null) {
-                    final isOk =
-                        await controller.verifyCommercialRegister(cleanCr);
-                    if (!isOk) return;
-                  }
+                    // If not yet verified for this 10-digit number, perform verification now
+                    if (controller.crVerificationResult == null) {
+                      final isOk =
+                          await controller.verifyCommercialRegister(cleanCr);
+                      if (!isOk) return;
+                    }
 
-                  // Final check on verification result
-                  final bool isValid = controller
-                              .crVerificationResult?['is_valid'] ==
-                          true &&
-                      controller
-                              .crVerificationResult?['is_already_registered'] !=
-                          true;
+                    // Final check on verification result
+                    final bool isValid = controller
+                                .crVerificationResult?['is_valid'] ==
+                            true &&
+                        controller.crVerificationResult?[
+                                'is_already_registered'] !=
+                            true;
 
-                  if (!isValid) {
-                    final msg = controller.crVerificationResult?['message']
-                            ?.toString() ??
-                        'cr_invalid_or_already_registered'.tr;
-                    showCustomSnackBar(msg, isError: true, showDuration: 4);
-                    return;
+                    if (!isValid) {
+                      final msg = controller.crVerificationResult?['message']
+                              ?.toString() ??
+                          'cr_invalid_or_already_registered'.tr;
+                      showCustomSnackBar(msg, isError: true, showDuration: 4);
+                      return;
+                    }
                   }
 
                   // Save all current form fields to the active visit model

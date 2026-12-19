@@ -4529,5 +4529,11 @@
   "issue_merchant_claim_token": "إصدار رمز استلام التاجر",
   "merchant_claim_token": "رمز استلام التاجر",
   "complete_contracting": "إتمام التعاقد",
-  "store_contracted": "تم التعاقد وتفعيل المتجر بنجاح"
+  "store_contracted": "تم التعاقد وتفعيل المتجر بنجاح",
+  "merchant_refused_contact_data": "التاجر رفض إعطاء بياناته",
+  "merchant_refused_contact_hint": "يمكنك إغلاق الزيارة مباشرة بعد كتابة ملاحظة مختصرة عما حدث أثناء الزيارة.",
+  "visit_grades_title": "درجات الزيارات الثلاث",
+  "visit_grade_successful": "زيارة ناجحة",
+  "visit_grade_effort": "زيارة جهد",
+  "visit_grade_uncounted": "غير محتسبة"
 }
