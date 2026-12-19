@@ -38,8 +38,8 @@ class SelectWorkZoneScreen extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            // Header
-            MarketerHeader(title: 'select_work_area'.tr),
+            // Header — read-only assigned neighborhood (Figma 10325:38237)
+            MarketerHeader(title: 'assigned_work_neighborhood'.tr),
 
             Expanded(
               child: GetBuilder<AttendanceController>(
@@ -86,7 +86,7 @@ class SelectWorkZoneScreen extends StatelessWidget {
                               const SizedBox(height: 12),
                             ],
                             Text(
-                              'choose_zone_before_tour'.tr,
+                              'assigned_work_neighborhood'.tr,
                               textAlign: TextAlign.start,
                               style: TextStyle(
                                 fontFamily: 'Tajawal',
@@ -97,7 +97,7 @@ class SelectWorkZoneScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'must_be_within_specified_range'.tr,
+                              'zone_assigned_by_supervisor'.tr,
                               textAlign: TextAlign.start,
                               style: TextStyle(
                                 fontFamily: 'Tajawal',
@@ -116,10 +116,12 @@ class SelectWorkZoneScreen extends StatelessWidget {
                         child: Stack(
                           children: [
                             _ZoneMap(
-                              zones: controller.zones,
+                              zones: controller.selectedZone != null
+                                  ? [controller.selectedZone!]
+                                  : controller.zones,
                               selectedZone: controller.selectedZone,
-                              isZoneLocked: controller.isZoneLocked,
-                              onZoneTap: controller.selectZone,
+                              isZoneLocked: true,
+                              onZoneTap: (_) {},
                             ),
                             if (controller.zones.any((z) => !z.isAvailable))
                               Positioned(

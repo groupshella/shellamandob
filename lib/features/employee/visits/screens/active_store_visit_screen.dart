@@ -8,6 +8,11 @@ import '../models/store_visit_model.dart';
 import 'merchant_objections_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'visit_photo_documentation_screen.dart';
+import 'visit_summary_screen.dart';
+import 'visit_drafts_screen.dart';
+import 'follow_up_task_screen.dart';
+import '../widgets/visit_outcome_bottom_sheet.dart';
+import '../../screens/employee_main_screen.dart';
 // import '../widgets/preliminary_store_onboarding_card.dart';
 
 class ActiveStoreVisitScreen extends StatelessWidget {
@@ -60,6 +65,120 @@ class ActiveStoreVisitScreen extends StatelessWidget {
 
         return GetBuilder<StoreVisitsController>(
           builder: (controller) {
+            controller.onActiveVisitTimedOut = () {
+              if (!context.mounted) return;
+              showModalBottomSheet<void>(
+                context: context,
+                isDismissible: false,
+                enableDrag: false,
+                backgroundColor: Colors.transparent,
+                builder: (ctx) => SafeArea(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1C2028) : Colors.white,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'visit_time_ended_title'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'visit_time_ended_body'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 13.5,
+                            color: subTextColor,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'visit_saved_as_draft_bold'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'visit_draft_text_only_desc'.tr,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 13,
+                            color: subTextColor,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              Get.off(() => const VisitDraftsScreen());
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _primaryGreen,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: Text(
+                              'go_to_draft_btn'.tr,
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 46,
+                          child: TextButton(
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              Get.offAll(() => const EmployeeMainScreen());
+                            },
+                            style: TextButton.styleFrom(
+                              backgroundColor: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: Text(
+                              'back_to_home_btn'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            };
             final currentVisit = controller.activeVisit ?? visit;
             final startedTimeText =
                 _formatTime(currentVisit.startedAt ?? DateTime.now());
@@ -539,6 +658,57 @@ class ActiveStoreVisitScreen extends StatelessWidget {
             ),
           ),
 
+          // 3-Minute Near-Limit Amber Warning Banner (Figma 10312:58484)
+          if (controller.isNearVisitLimit) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF3B280E) : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? const Color(0xFFD97706) : const Color(0xFFFDE68A),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 20,
+                    color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'visit_near_end_title'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'visit_near_end_body'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 11.5,
+                            color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // Inline Inactivity Alert inside Timer Card (Figma 8918:36090)
           if (showInlineAlert) ...[
             const SizedBox(height: 12),
@@ -552,7 +722,7 @@ class ActiveStoreVisitScreen extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // Green CTA Button inside Timer Card (Figma 8918:36108)
+          // Primary Green CTA: توثيق وملء البيانات (Figma 10312:58484)
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -566,16 +736,54 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                 backgroundColor: _primaryGreen,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
               child: Text(
-                'doc_and_finish_visit'.tr,
+                'doc_and_fill_data_btn'.tr,
                 style: const TextStyle(
                   fontFamily: 'Tajawal',
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Secondary Button: إنهاء الزيارة -> Outcome Bottom Sheet (Figma 10312:58484 -> 10328:48744)
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton(
+              onPressed: () async {
+                final ctx = Get.context;
+                if (ctx == null) return;
+                final chosen = await VisitOutcomeBottomSheet.show(ctx);
+                if (chosen == null) return;
+                controller.setPipelineStep(chosen.pipelineStep);
+                final updated = currentVisit.copyWith(pipelineStep: chosen.pipelineStep);
+                if (chosen.requiresSchedule) {
+                  Get.to(() => FollowUpTaskScreen(visit: updated));
+                } else {
+                  Get.to(() => VisitSummaryScreen(visit: updated));
+                }
+              },
+              style: OutlinedButton.styleFrom(
+                backgroundColor: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
+                side: BorderSide(color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                'end_visit_title'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF111B18),
                 ),
               ),
             ),

@@ -28,8 +28,9 @@ class StoreVisitsController extends GetxController {
 
   // Daily target constants
   static const int dailyTargetVisits = 8;
-  static const int baseMaxVisitMinutes = 30;
+  static const int baseMaxVisitMinutes = 20;
   static const int autoExtensionMinutes = 30;
+  static const int nearLimitWarningSeconds = 180; // 3 minutes before 20-min cap (Figma 10312:58484)
 
   // G04: Centralized config adapter for unresponsive visit cap (20-min default; responsive visits uncapped)
   static const int defaultUnresponsiveVisitMaxMinutes = 20;
@@ -170,9 +171,34 @@ class StoreVisitsController extends GetxController {
   Timer? _visitTimer;
   int _elapsedVisitSeconds = 0;
   int get elapsedVisitSeconds => _elapsedVisitSeconds;
-  int get remainingVisitSeconds => (maxVisitMinutes * 60) - _elapsedVisitSeconds;
+  int get remainingVisitSeconds => ((maxVisitMinutes * 60) - _elapsedVisitSeconds).clamp(0, maxVisitMinutes * 60);
   int get remainingMinutes => ((maxVisitMinutes * 60 - _elapsedVisitSeconds) / 60).clamp(0, maxVisitMinutes).ceil();
   double get progressPercent => (_elapsedVisitSeconds / (maxVisitMinutes * 60)).clamp(0.0, 1.0);
+  bool get isNearVisitLimit => _activeVisit != null && remainingVisitSeconds > 0 && remainingVisitSeconds <= nearLimitWarningSeconds;
+  bool get isVisitTimedOut => _activeVisit != null && remainingVisitSeconds <= 0;
+
+  final List<StoreVisitModel> _draftVisits = [];
+  List<StoreVisitModel> get draftVisits => List.unmodifiable(_draftVisits);
+  bool _hasShownTimeoutModalForActive = false;
+  VoidCallback? onActiveVisitTimedOut;
+
+  StoreVisitModel? saveActiveVisitAsDraft() {
+    final current = _activeVisit;
+    if (current == null) return null;
+    _visitTimer?.cancel();
+    final draft = current.copyWith(
+      managerName: managerNameController.text.trim().isNotEmpty ? managerNameController.text.trim() : current.managerName,
+      phone: phoneController.text.trim().isNotEmpty ? phoneController.text.trim() : current.phone,
+      crNumber: crNumberController.text.trim().isNotEmpty ? crNumberController.text.trim() : current.crNumber,
+      pipelineStep: _selectedPipelineStep,
+      durationMinutes: maxVisitMinutes,
+    );
+    _draftVisits.removeWhere((d) => d.id == draft.id);
+    _draftVisits.insert(0, draft);
+    _activeVisit = null;
+    update();
+    return draft;
+  }
 
   // Inactivity tracking (10-minute threshold)
   int _inactivitySeconds = 0;
@@ -978,9 +1004,18 @@ class StoreVisitsController extends GetxController {
 
   void _startVisitTimer() {
     _visitTimer?.cancel();
+    _hasShownTimeoutModalForActive = false;
     _visitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       _elapsedVisitSeconds++;
       _inactivitySeconds++;
+
+      // Auto-close at 20-minute cap & save as draft (Figma 10313:58635 & Ali 10324:33062 #2)
+      if (_elapsedVisitSeconds >= maxVisitMinutes * 60 && !_hasShownTimeoutModalForActive) {
+        _hasShownTimeoutModalForActive = true;
+        saveActiveVisitAsDraft();
+        onActiveVisitTimedOut?.call();
+        return;
+      }
 
       // Trigger anti-fraud inactivity warnings if inactive for >= 10 minutes (bypassed in test/local mode)
       if (!AntiFraudAlertsController.disableInactivityAlertsInTest) {

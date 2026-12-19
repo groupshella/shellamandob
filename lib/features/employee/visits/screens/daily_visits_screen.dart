@@ -13,7 +13,6 @@ import 'store_visit_detail_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'zone_stores_demand_screen.dart';
 import 'contract_signing_screen.dart';
-import '../../attendance/screens/select_work_zone_screen.dart';
 import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
 import '../../widgets/offline_sync_banner_widget.dart';
@@ -162,9 +161,11 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Title: زيارات منطقة غرب الرياض
+                          // Assigned neighborhood name only (per Figma 10325:38237)
                           Text(
-                            _tr('visits_in_zone', 'زيارات منطقة @zone', {'zone': controller.zoneName}),
+                            controller.zoneName.trim().isNotEmpty
+                                ? _tr('visits_in_neighborhood', 'زيارات @zone', {'zone': controller.zoneName})
+                                : _tr('today_visits_title', 'زيارات اليوم'),
                             style: TextStyle(
                               fontFamily: 'Tajawal',
                               fontSize: 20,
@@ -228,33 +229,6 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Action Button: طلب تغيير المنطقة
-                          SizedBox(
-                            height: 46,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Get.to(() => const SelectWorkZoneScreen());
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: btnGreyBg,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: Text(
-                                _tr('request_zone_change', 'طلب تغيير المنطقة'),
-                                style: TextStyle(
-                                  fontFamily: 'Tajawal',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: btnGreyText,
-                                ),
-                              ),
-                            ),
                           ),
                         ],
                       ),
