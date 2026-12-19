@@ -4630,5 +4630,8 @@
   "verification_desc_under_review": "تعذر التأكد من ارتباط المتجر بأخصائي آخر. تم رفع الطلب للمشرف، ويمكنك بدء الزيارة مؤقتًا تحت المراجعة.",
   "temp_visit_under_review_title": "زيارة مؤقتة تحت المراجعة",
   "temp_visit_under_review_subtitle": "سيتم إشعارك بعد مراجعة المشرف لحالة المتجر.",
-  "start_visit_under_review_btn": "بدء الزيارة تحت المراجعة"
+  "start_visit_under_review_btn": "بدء الزيارة تحت المراجعة",
+  "camera_frame_title": "اجعل اسم المحل واضحًا وداخل الإطار",
+  "camera_frame_subtitle": "ثبّت الهاتف وتأكد من وضوح الإضاءة",
+  "camera_unavailable_error": "الكاميرا الخلفية غير متاحة على هذا الجهاز."
 }

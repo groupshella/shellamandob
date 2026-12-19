@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dotted_border/dotted_border.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -34,7 +36,7 @@ class StorePreVisitVerifyResult {
   });
 }
 
-enum _VerifyStep { intro, reviewPhoto, reviewData, result }
+enum _VerifyStep { intro, camera, reviewPhoto, reviewData, result }
 
 /// Complete 4-step Storefront Capture & Pre-Visit Verification flow matching Figma A3:
 /// - Step 1 (`10302:54286`): تحقق من المتجر (intro + dashed rear-camera card + 3 steps)
@@ -79,6 +81,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
   _VerifyStep _step = _VerifyStep.intro;
 
   File? _photoFile;
+  GoogleMapController? _mapCtrl;
   Position? _position;
   double? _distanceMeters;
   bool _locating = false;
@@ -125,20 +128,43 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
       _isInsideRange &&
       _nameCtrl.text.trim().isNotEmpty;
 
+  void _openCameraFrame() {
+    setState(() => _step = _VerifyStep.camera);
+  }
+
   Future<void> _capturePhoto({bool fromReviewData = false}) async {
     try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.rear,
-        imageQuality: 85,
-      );
+      XFile? picked;
+      try {
+        picked = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          preferredCameraDevice: CameraDevice.rear,
+          imageQuality: 85,
+        );
+      } on PlatformException {
+        if (kDebugMode) {
+          // Debug-only fallback for emulators that lack an IMAGE_CAPTURE activity
+          picked = await ImagePicker().pickImage(
+            source: ImageSource.gallery,
+            imageQuality: 85,
+          );
+        } else {
+          if (mounted) {
+            Get.snackbar('', 'camera_unavailable_error'.tr,
+                snackPosition: SnackPosition.BOTTOM);
+          }
+          return;
+        }
+      }
       if (picked == null || !mounted) return;
       setState(() {
-        _photoFile = File(picked.path);
+        _photoFile = File(picked!.path);
         _step = _VerifyStep.reviewPhoto;
       });
     } catch (_) {
       if (!mounted) return;
+      Get.snackbar('', 'camera_unavailable_error'.tr,
+          snackPosition: SnackPosition.BOTTOM);
       if (fromReviewData) {
         setState(() => _step = _VerifyStep.reviewData);
       }
@@ -197,6 +223,9 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
         _locating = false;
         _locationError = pos.accuracy > 30.0;
       });
+      _mapCtrl?.animateCamera(
+        CameraUpdate.newLatLng(LatLng(pos.latitude, pos.longitude)),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -349,6 +378,8 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
     } else if (_step == _VerifyStep.reviewData) {
       setState(() => _step = _VerifyStep.intro);
     } else if (_step == _VerifyStep.reviewPhoto) {
+      setState(() => _step = _VerifyStep.camera);
+    } else if (_step == _VerifyStep.camera) {
       setState(() => _step = _VerifyStep.intro);
     } else {
       Get.back();
@@ -357,6 +388,9 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_step == _VerifyStep.camera) {
+      return _buildCameraScreen();
+    }
     if (_step == _VerifyStep.reviewPhoto) {
       return _buildPhotoReviewScreen();
     }
@@ -380,6 +414,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
         titleKey = 'verification_result_title';
         activeSteps = 4;
         break;
+      case _VerifyStep.camera:
       case _VerifyStep.reviewPhoto:
         titleKey = 'review_photo_title';
         activeSteps = 2;
@@ -521,7 +556,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                 ),
                 const SizedBox(height: 12),
                 InkWell(
-                  onTap: () => _capturePhoto(),
+                  onTap: _openCameraFrame,
                   borderRadius: BorderRadius.circular(20),
                   child: DottedBorder(
                     color: dashedStroke,
@@ -681,9 +716,137 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
     );
   }
 
-  /// Step 2 — Figma `10305:55363` (راجع الصورة — full-screen dark review frame).
+  /// Step 2a — Figma `10304:54777` (شاشة الكاميرا بالإطار الأبيض وزر الالتقاط الدائري).
+  Widget _buildCameraScreen() {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF101311),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Container(color: const Color(0xFF171A18)),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(painter: _CornerFramePainter()),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x94000000), Colors.transparent],
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: InkWell(
+                                onTap: _handleBack,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0x73000000),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.close_rounded,
+                                      color: Colors.white, size: 20),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'camera_frame_title'.tr,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'camera_frame_subtitle'.tr,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                color: Color(0xBFFFFFFF),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Center(
+                      child: Icon(
+                        Icons.storefront_outlined,
+                        size: 56,
+                        color: Colors.white.withValues(alpha: 0.22),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 168,
+                width: double.infinity,
+                color: const Color(0xFF101311),
+                alignment: Alignment.center,
+                child: InkWell(
+                  onTap: () => _capturePhoto(),
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2.4),
+                    ),
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: 61,
+                      height: 61,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Step 2b — Figma `10305:55363` (راجع الصورة — full-screen dark review frame).
   Widget _buildPhotoReviewScreen() {
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF111111),
       body: SafeArea(
         child: Column(
@@ -810,6 +973,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1017,6 +1181,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                   child: Stack(
                     children: [
                       GoogleMap(
+                        onMapCreated: (c) => _mapCtrl = c,
                         initialCameraPosition:
                             CameraPosition(target: mapTarget, zoom: 17),
                         myLocationEnabled: false,
@@ -1522,7 +1687,7 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
 
     if (_step == _VerifyStep.intro) {
       label = 'capture_photo_btn'.tr;
-      onTap = () => _capturePhoto();
+      onTap = _openCameraFrame;
     } else if (_step == _VerifyStep.reviewData) {
       label = 'verify_store_btn'.tr;
       loading = _verifying;

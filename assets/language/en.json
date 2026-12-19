@@ -4630,5 +4630,8 @@
   "verification_desc_under_review": "Could not confirm whether this store is linked to another specialist. A request was sent to the supervisor, and you can start a temporary visit under review.",
   "temp_visit_under_review_title": "Temporary visit under review",
   "temp_visit_under_review_subtitle": "You will be notified once the supervisor reviews the store status.",
-  "start_visit_under_review_btn": "Start Visit Under Review"
+  "start_visit_under_review_btn": "Start Visit Under Review",
+  "camera_frame_title": "Keep the store name clear inside the frame",
+  "camera_frame_subtitle": "Hold the phone steady and ensure clear lighting",
+  "camera_unavailable_error": "Rear camera is not available on this device."
 }
