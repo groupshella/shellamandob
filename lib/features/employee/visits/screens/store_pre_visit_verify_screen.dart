@@ -1,438 +1,1733 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:sixam_mart/api/api_client.dart';
-import 'package:sixam_mart/common/controllers/theme_controller.dart';
-import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
+import 'package:sixam_mart/util/app_constants.dart';
 
-/// Pre-Visit Store Verification Screen (A3) — Figma 10305:55634 / 10328:48538
-/// - Captures storefront photo (with retake) + editable store name
-/// - Displays live 50m radius verification circle & GPS accuracy indicator
-/// - Calls POST /api/v1/customer/marketer/stores/verify (Nasser's backend service)
-/// - Handles 3 verdicts: new | linked_other (blocked) | under_review
+/// Result returned when the specialist passes pre-visit verification (Figma A3: 10302..10308).
+class StorePreVisitVerifyResult {
+  final bool approved;
+  final String storeName;
+  final File? storefrontPhoto;
+  final double? latitude;
+  final double? longitude;
+  final double? accuracy;
+  final String ownershipStatus; // new | under_review | linked_other
+  final int? reviewId;
+
+  const StorePreVisitVerifyResult({
+    required this.approved,
+    required this.storeName,
+    this.storefrontPhoto,
+    this.latitude,
+    this.longitude,
+    this.accuracy,
+    this.ownershipStatus = 'new',
+    this.reviewId,
+  });
+}
+
+enum _VerifyStep { intro, reviewPhoto, reviewData, result }
+
+/// Complete 4-step Storefront Capture & Pre-Visit Verification flow matching Figma A3:
+/// - Step 1 (`10302:54286`): تحقق من المتجر (intro + dashed rear-camera card + 3 steps)
+/// - Step 2 (`10304:54777` / `10305:55363`): راجع الصورة (full-screen dark frame review)
+/// - Step 3 (`10305:55634` / `10307:56461` / `10308:56583`): راجع بيانات المتجر + التحقق من الموقع (50m map)
+/// - Step 4 (`10308:57628` / `10308:57815` / `10308:57957`): نتيجة التحقق (new / linked_other / under_review)
 class StorePreVisitVerifyScreen extends StatefulWidget {
   final int? storeId;
   final String initialStoreName;
-  final VoidCallback? onVerifiedProceed;
+  final double? storeLatitude;
+  final double? storeLongitude;
 
   const StorePreVisitVerifyScreen({
     super.key,
     this.storeId,
     this.initialStoreName = '',
-    this.onVerifiedProceed,
+    this.storeLatitude,
+    this.storeLongitude,
   });
 
   @override
-  State<StorePreVisitVerifyScreen> createState() => _StorePreVisitVerifyScreenState();
+  State<StorePreVisitVerifyScreen> createState() =>
+      _StorePreVisitVerifyScreenState();
 }
 
 class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
-  static const Color _primaryGreen = Color(0xFF30913F);
-  static const double _allowedRadiusMeters = 50.0;
+  static const Color _green = Color(0xFF30913F);
+  static const Color _greenDark = Color(0xFF257633);
+  static const Color _greenSoftBg = Color(0xFFEFF8F0);
+  static const Color _greenBadgeBg = Color(0xFFEBFEEC);
+  static const Color _red = Color(0xFFDC2626);
+  static const Color _redSoftBg = Color(0xFFFFF1F1);
+  static const Color _redBadgeBg = Color(0xFFFDDBDB);
+  static const Color _amber = Color(0xFFA96B09);
+  static const Color _amberSoftBg = Color(0xFFFFF8E8);
+  static const Color _headlineLight = Color(0xFF111B18);
+  static const Color _bodyGray = Color(0xFF6B7280);
+  static const Color _cardGray = Color(0xFFF6F5F8);
+  static const Color _btnSecondary = Color(0xFFF6F6F6);
 
-  final TextEditingController _storeNameController = TextEditingController();
-  final ImagePicker _picker = ImagePicker();
+  late final TextEditingController _nameCtrl;
+  _VerifyStep _step = _VerifyStep.intro;
 
-  XFile? _storefrontPhoto;
-  Position? _currentPosition;
-  bool _isLocating = false;
-  bool _isVerifying = false;
-  bool _isSubmittingCorrection = false;
-  bool _correctionRequested = false;
+  File? _photoFile;
+  Position? _position;
+  double? _distanceMeters;
+  bool _locating = false;
+  bool _locationError = false;
+  bool _verifying = false;
+  bool _requestingCorrection = false;
+  bool _correctionSent = false;
+
   String? _locationVerdict; // inside | outside | inaccurate
   String? _ownershipStatus; // new | linked_other | under_review
   String? _serverMessage;
+  int? _reviewId;
 
   @override
   void initState() {
     super.initState();
-    _storeNameController.text = widget.initialStoreName;
-    _fetchCurrentLocation();
+    _nameCtrl = TextEditingController(text: widget.initialStoreName);
   }
 
   @override
   void dispose() {
-    _storeNameController.dispose();
+    _nameCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _captureStorefront() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.camera,
-      preferredCameraDevice: CameraDevice.rear,
-      imageQuality: 80,
-    );
-    if (file != null && mounted) {
-      setState(() => _storefrontPhoto = file);
+  bool get _hasStoreCoords =>
+      widget.storeLatitude != null &&
+      widget.storeLongitude != null &&
+      widget.storeLatitude != 0 &&
+      widget.storeLongitude != 0;
+
+  bool get _isGpsAccurate =>
+      _position != null && _position!.accuracy <= 30.0 && !_locationError;
+
+  bool get _isInsideRange {
+    if (_locationVerdict == 'outside') return false;
+    if (_distanceMeters != null && _distanceMeters! > 50.0) return false;
+    return _isGpsAccurate;
+  }
+
+  bool get _canTapVerifyStore =>
+      !_locating &&
+      !_verifying &&
+      _isInsideRange &&
+      _nameCtrl.text.trim().isNotEmpty;
+
+  Future<void> _capturePhoto({bool fromReviewData = false}) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.rear,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _photoFile = File(picked.path);
+        _step = _VerifyStep.reviewPhoto;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      if (fromReviewData) {
+        setState(() => _step = _VerifyStep.reviewData);
+      }
     }
   }
 
-  Future<void> _fetchCurrentLocation() async {
-    setState(() => _isLocating = true);
+  void _confirmPhotoAndProceed() {
+    setState(() {
+      _step = _VerifyStep.reviewData;
+      _locationVerdict = null;
+      _ownershipStatus = null;
+      _serverMessage = null;
+    });
+    _fetchGps();
+  }
+
+  Future<void> _fetchGps() async {
+    setState(() {
+      _locating = true;
+      _locationError = false;
+      _locationVerdict = null;
+    });
     try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
-      if (mounted) {
+      LocationPermission perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        if (!mounted) return;
         setState(() {
-          _currentPosition = pos;
-          _isLocating = false;
+          _locating = false;
+          _locationError = true;
         });
+        return;
       }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      double? dist;
+      if (_hasStoreCoords) {
+        dist = Geolocator.distanceBetween(
+          pos.latitude,
+          pos.longitude,
+          widget.storeLatitude!,
+          widget.storeLongitude!,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _position = pos;
+        _distanceMeters = dist;
+        _locating = false;
+        _locationError = pos.accuracy > 30.0;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() => _isLocating = false);
-      }
+      if (!mounted) return;
+      setState(() {
+        _locating = false;
+        _locationError = true;
+      });
     }
   }
 
   Future<void> _verifyStore() async {
-    final name = _storeNameController.text.trim();
+    final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      showCustomSnackBar('enter_store_name_first'.tr, isError: true);
+      Get.snackbar('', 'enter_store_name_first'.tr,
+          snackPosition: SnackPosition.BOTTOM);
       return;
     }
-    if (_currentPosition == null) {
-      await _fetchCurrentLocation();
-      if (_currentPosition == null) {
-        showCustomSnackBar('waiting_location_accuracy'.tr, isError: true);
-        return;
-      }
+    if (_position == null) {
+      await _fetchGps();
+      if (_position == null) return;
     }
 
-    setState(() => _isVerifying = true);
+    setState(() {
+      _verifying = true;
+      _serverMessage = null;
+    });
+
     try {
-      final res = await Get.find<ApiClient>().postData(
-        '/api/v1/customer/marketer/stores/verify',
-        {
-          'store_name': name,
-          'latitude': _currentPosition!.latitude,
-          'longitude': _currentPosition!.longitude,
-          'accuracy': _currentPosition!.accuracy,
-          if (widget.storeId != null) 'store_id': widget.storeId,
-        },
-      );
-      final data = res.body is Map ? (res.body['data'] as Map?) : null;
+      final api = Get.find<ApiClient>();
+      final body = <String, dynamic>{
+        'store_name': name,
+        'latitude': _position!.latitude,
+        'longitude': _position!.longitude,
+        'accuracy': _position!.accuracy,
+        if (widget.storeId != null) 'store_id': widget.storeId,
+      };
+      final res =
+          await api.postData('/api/v1/customer/marketer/stores/verify', body);
       if (!mounted) return;
-      if (res.statusCode == 200 && data != null) {
-        final loc = data['location'] as Map?;
+      if (res.statusCode == 200 && res.body is Map) {
+        final data = res.body['data'] as Map? ?? {};
+        final loc = data['location'] as Map? ?? {};
         final own = data['ownership'] as Map?;
+        final verdict = loc['verdict']?.toString() ?? 'inside';
+        final serverDist = (loc['distance_m'] is num)
+            ? (loc['distance_m'] as num).toDouble()
+            : _distanceMeters;
+
+        if (verdict != 'inside') {
+          setState(() {
+            _locationVerdict = verdict;
+            _distanceMeters = serverDist;
+            _locationError = verdict == 'inaccurate';
+            _serverMessage = loc['message']?.toString();
+            _verifying = false;
+          });
+          return;
+        }
+
+        final status = own?['status']?.toString() ?? 'new';
         setState(() {
-          _locationVerdict = loc?['verdict']?.toString();
-          _ownershipStatus = own?['status']?.toString();
-          _serverMessage = own?['message']?.toString() ?? loc?['message']?.toString();
+          _locationVerdict = verdict;
+          _distanceMeters = serverDist;
+          _ownershipStatus = status;
+          _reviewId = own?['review_id'] is int
+              ? own!['review_id'] as int
+              : int.tryParse('${own?['review_id'] ?? ''}');
+          _serverMessage = own?['message']?.toString();
+          _verifying = false;
+          _step = _VerifyStep.result;
         });
       } else {
-        final msg = (res.body is Map ? res.body['message']?.toString() : null) ?? 'verify_store_failed'.tr;
-        showCustomSnackBar(msg, isError: true);
+        setState(() {
+          _verifying = false;
+          _serverMessage = res.body is Map
+              ? res.body['message']?.toString()
+              : 'verify_store_failed'.tr;
+        });
+        Get.snackbar('', _serverMessage ?? 'verify_store_failed'.tr,
+            snackPosition: SnackPosition.BOTTOM);
       }
-    } finally {
-      if (mounted) setState(() => _isVerifying = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      Get.snackbar('', 'verify_store_failed'.tr,
+          snackPosition: SnackPosition.BOTTOM);
     }
   }
 
   Future<void> _requestLocationCorrection() async {
-    if (_currentPosition == null) {
-      await _fetchCurrentLocation();
-      if (_currentPosition == null) {
-        showCustomSnackBar('waiting_location_accuracy'.tr, isError: true);
-        return;
-      }
-    }
-    if (_storefrontPhoto == null) {
-      showCustomSnackBar('capture_storefront_for_correction'.tr, isError: true);
+    if (_photoFile == null) {
+      Get.snackbar('', 'capture_storefront_for_correction'.tr,
+          snackPosition: SnackPosition.BOTTOM);
       return;
     }
-    setState(() => _isSubmittingCorrection = true);
+    if (_position == null) return;
+    setState(() => _requestingCorrection = true);
     try {
-      final res = await Get.find<ApiClient>().postMultipartData(
-        '/api/v1/customer/marketer/stores/verify',
-        {
-          'store_name': _storeNameController.text.trim(),
-          'latitude': _currentPosition!.latitude.toString(),
-          'longitude': _currentPosition!.longitude.toString(),
-          'accuracy': _currentPosition!.accuracy.toString(),
-          'request_location_correction': '1',
-          if (widget.storeId != null) 'store_id': widget.storeId.toString(),
-        },
-        [MultipartBody('front_image', _storefrontPhoto!)],
-      );
-      if (!mounted) return;
-      if (res.statusCode == 200 || res.statusCode == 201) {
-        setState(() => _correctionRequested = true);
-        showCustomSnackBar('location_correction_sent'.tr, isError: false);
-      } else {
-        final msg = (res.body is Map ? res.body['message']?.toString() : null) ?? 'verify_store_failed'.tr;
-        showCustomSnackBar(msg, isError: true);
+      final api = Get.find<ApiClient>();
+      final uri =
+          Uri.parse('${AppConstants.baseUrl}/api/v1/customer/marketer/stores/verify');
+      final req = http.MultipartRequest('POST', uri);
+      final token = api.token;
+      if (token != null && token.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $token';
       }
-    } finally {
-      if (mounted) setState(() => _isSubmittingCorrection = false);
+      req.headers['Accept'] = 'application/json';
+      req.fields['store_name'] = _nameCtrl.text.trim();
+      req.fields['latitude'] = _position!.latitude.toString();
+      req.fields['longitude'] = _position!.longitude.toString();
+      req.fields['accuracy'] = _position!.accuracy.toString();
+      req.fields['request_location_correction'] = '1';
+      if (widget.storeId != null) {
+        req.fields['store_id'] = widget.storeId.toString();
+      }
+      req.files.add(
+          await http.MultipartFile.fromPath('front_image', _photoFile!.path));
+
+      final streamed = await req.send();
+      final respBody = await streamed.stream.bytesToString();
+      if (!mounted) return;
+      if (streamed.statusCode == 200 || streamed.statusCode == 201) {
+        setState(() {
+          _correctionSent = true;
+          _requestingCorrection = false;
+        });
+        Get.snackbar('', 'location_correction_sent'.tr,
+            snackPosition: SnackPosition.BOTTOM);
+      } else {
+        String msg = 'verify_store_failed'.tr;
+        try {
+          final parsed = jsonDecode(respBody);
+          if (parsed is Map && parsed['message'] != null) {
+            msg = parsed['message'].toString();
+          }
+        } catch (_) {}
+        setState(() => _requestingCorrection = false);
+        Get.snackbar('', msg, snackPosition: SnackPosition.BOTTOM);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _requestingCorrection = false);
+      Get.snackbar('', 'verify_store_failed'.tr,
+          snackPosition: SnackPosition.BOTTOM);
+    }
+  }
+
+  void _handleBack() {
+    if (_step == _VerifyStep.result) {
+      setState(() => _step = _VerifyStep.reviewData);
+    } else if (_step == _VerifyStep.reviewData) {
+      setState(() => _step = _VerifyStep.intro);
+    } else if (_step == _VerifyStep.reviewPhoto) {
+      setState(() => _step = _VerifyStep.intro);
+    } else {
+      Get.back();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<ThemeController>(
-      builder: (themeCtrl) {
-        final isDark = themeCtrl.darkTheme;
-        final bg = isDark ? const Color(0xFF121418) : const Color(0xFFF8F9FA);
-        final cardBg = isDark ? const Color(0xFF1C2028) : Colors.white;
-        final textColor = isDark ? Colors.white : const Color(0xFF111B18);
-        final subText = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
-        final borderColor = isDark ? const Color(0xFF2B3240) : const Color(0xFFE5E7EB);
+    if (_step == _VerifyStep.reviewPhoto) {
+      return _buildPhotoReviewScreen();
+    }
 
-        final LatLng mapTarget = _currentPosition != null
-            ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
-            : const LatLng(24.7136, 46.6753);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? Theme.of(context).scaffoldBackgroundColor : Colors.white;
+    final headlineColor = isDark ? Colors.white : _headlineLight;
 
-        final bool isLocationError = _locationVerdict == 'outside' || _locationVerdict == 'inaccurate';
-        final bool isBlocked = _ownershipStatus == 'linked_other';
-        final bool canProceed = _locationVerdict == 'inside' &&
-            (_ownershipStatus == 'new' || _ownershipStatus == 'under_review');
+    final String titleKey;
+    final int activeSteps;
+    switch (_step) {
+      case _VerifyStep.intro:
+        titleKey = 'verify_store_header_title';
+        activeSteps = 1;
+        break;
+      case _VerifyStep.reviewData:
+        titleKey = 'review_store_data_title';
+        activeSteps = 3;
+        break;
+      case _VerifyStep.result:
+        titleKey = 'verification_result_title';
+        activeSteps = 4;
+        break;
+      case _VerifyStep.reviewPhoto:
+        titleKey = 'review_photo_title';
+        activeSteps = 2;
+        break;
+    }
 
-        return Scaffold(
+    return PopScope(
+      canPop: _step == _VerifyStep.intro,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(
           backgroundColor: bg,
-          appBar: AppBar(
-            backgroundColor: cardBg,
-            elevation: 0,
-            centerTitle: true,
-            title: Text(
-              'review_store_data_title'.tr,
-              style: TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700, color: textColor),
-            ),
-            leading: IconButton(
-              icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: textColor),
-              onPressed: () => Get.back(),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            onPressed: _handleBack,
+            icon: Icon(Icons.chevron_left_rounded,
+                size: 28, color: headlineColor),
+          ),
+          title: Text(
+            titleKey.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
             ),
           ),
-          body: SingleChildScrollView(
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildStepDots(activeSteps, isDark),
+              Expanded(
+                child: _step == _VerifyStep.intro
+                    ? _buildIntroBody(isDark, headlineColor)
+                    : _step == _VerifyStep.reviewData
+                        ? _buildReviewDataBody(isDark, headlineColor)
+                        : _buildResultBody(isDark, headlineColor),
+              ),
+              _buildBottomCta(isDark),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Exact 5-segment StepDots from Figma (`w: 22, h: 4, gap: 7, radius: 999`).
+  Widget _buildStepDots(int activeCount, bool isDark) {
+    final inactiveColor = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(5, (index) {
+          final isActive = index < activeCount;
+          return Container(
+            width: 22,
+            height: 4,
+            margin: const EdgeInsets.symmetric(horizontal: 3.5),
+            decoration: BoxDecoration(
+              color: isActive ? _green : inactiveColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  /// Step 1 — Figma `10302:54286` (تحقق من المتجر).
+  Widget _buildIntroBody(bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final outerCardBg = isDark ? Theme.of(context).cardColor : _cardGray;
+    final dashedFill = isDark ? const Color(0xFF1E2220) : Colors.white;
+    final dashedStroke = isDark ? Colors.white24 : const Color(0xFFD9D9D9);
+    final badgeCircleBg = isDark ? Colors.white10 : _btnSecondary;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: Column(
+        children: [
+          Text(
+            'verify_store_intro_headline'.tr,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'verify_store_intro_subtitle'.tr,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 15,
+              color: subColor,
+              height: 1.65,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Container(
+            width: double.infinity,
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: outerCardBg,
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Storefront Photo Frame + Retake
-                Container(
-                  height: 170,
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor),
+                Text(
+                  'storefront_photo_title'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (_storefrontPhoto != null)
-                        Image.file(File(_storefrontPhoto!.path), fit: BoxFit.cover)
-                      else
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.storefront_outlined, size: 42, color: subText),
-                              const SizedBox(height: 8),
-                              Text('capture_storefront_hint'.tr, style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: subText)),
-                            ],
-                          ),
-                        ),
-                      Positioned(
-                        left: 12,
-                        bottom: 12,
-                        child: ElevatedButton.icon(
-                          onPressed: _captureStorefront,
-                          icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                          label: Text(
-                            _storefrontPhoto != null ? 'retake_photo_btn'.tr : 'capture_photo'.tr,
-                            style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w700),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: cardBg.withValues(alpha: 0.92),
-                            foregroundColor: textColor,
-                            elevation: 1,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'storefront_photo_direct_desc'.tr,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 12,
+                    color: subColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => _capturePhoto(),
+                  borderRadius: BorderRadius.circular(20),
+                  child: DottedBorder(
+                    color: dashedStroke,
+                    strokeWidth: 1.1,
+                    dashPattern: const [6, 4],
+                    borderType: BorderType.RRect,
+                    radius: const Radius.circular(20),
+                    padding: EdgeInsets.zero,
+                    child: Container(
+                      height: 182,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: dashedFill,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // 2. Store Name Input
-                Text('store_name_label'.tr, style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, fontWeight: FontWeight.w700, color: textColor)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _storeNameController,
-                  style: TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, color: textColor),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: cardBg,
-                    hintText: 'enter_store_name_hint'.tr,
-                    hintStyle: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: subText),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // 3. 50m Radius Location Verification Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+                      child: Stack(
                         children: [
-                          const Icon(Icons.my_location_rounded, size: 18, color: _primaryGreen),
-                          const SizedBox(width: 6),
-                          Text('location_verify_title'.tr, style: TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, fontWeight: FontWeight.w700, color: textColor)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text('location_verify_50m_desc'.tr, style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subText)),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 170,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: GoogleMap(
-                            initialCameraPosition: CameraPosition(target: mapTarget, zoom: 17),
-                            myLocationEnabled: true,
-                            myLocationButtonEnabled: false,
-                            zoomControlsEnabled: false,
-                            circles: {
-                              Circle(
-                                circleId: const CircleId('verify_50m'),
-                                center: mapTarget,
-                                radius: _allowedRadiusMeters,
-                                fillColor: _primaryGreen.withValues(alpha: 0.16),
-                                strokeColor: _primaryGreen,
-                                strokeWidth: 2,
+                          Positioned(
+                            top: 14,
+                            left: 14,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0x8C000000),
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _currentPosition != null
-                                  ? 'gps_accuracy_meters'.trParams({'meters': _currentPosition!.accuracy.toStringAsFixed(0)})
-                                  : 'waiting_location_accuracy'.tr,
-                              style: TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w600, color: subText),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFEF4444),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'rear_camera_badge'.tr,
+                                    style: const TextStyle(
+                                      fontFamily: 'Tajawal',
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          TextButton.icon(
-                            onPressed: _isLocating ? null : _fetchCurrentLocation,
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: Text('retry_btn'.tr, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: outerCardBg,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 22,
+                                    color: subColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  child: Text(
+                                    'storefront_photo_direct_desc'.tr,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'Tajawal',
+                                      fontSize: 14,
+                                      color: subColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-
-                if (_serverMessage != null && _serverMessage!.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: (isBlocked || isLocationError)
-                          ? (isDark ? const Color(0xFF3A1618) : const Color(0xFFFEE2E2))
-                          : (isDark ? const Color(0xFF163E20) : const Color(0xFFE8F5E9)),
-                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      _serverMessage!,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: (isBlocked || isLocationError)
-                            ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
-                            : (isDark ? const Color(0xFF81C784) : _primaryGreen),
-                      ),
-                    ),
-                  ),
-                ],
-
-                if (_locationVerdict == 'outside') ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 46,
-                    child: OutlinedButton.icon(
-                      onPressed: (_isSubmittingCorrection || _correctionRequested)
-                          ? null
-                          : _requestLocationCorrection,
-                      icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-                      label: Text(
-                        _correctionRequested
-                            ? 'location_correction_sent'.tr
-                            : 'request_store_location_correction_btn'.tr,
-                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, fontWeight: FontWeight.w700),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
-                        side: BorderSide(color: isDark ? const Color(0xFFD97706) : const Color(0xFFF59E0B)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: (_isVerifying || isBlocked)
-                        ? null
-                        : (canProceed
-                            ? () {
-                                if (widget.onVerifiedProceed != null) {
-                                  widget.onVerifiedProceed!();
-                                } else {
-                                  Get.back(result: {
-                                    'verified': true,
-                                    'store_name': _storeNameController.text.trim(),
-                                    'latitude': _currentPosition?.latitude,
-                                    'longitude': _currentPosition?.longitude,
-                                    'photo_path': _storefrontPhoto?.path,
-                                    'location_verdict': _locationVerdict,
-                                    'ownership_status': _ownershipStatus,
-                                  });
-                                }
-                              }
-                            : _verifyStore),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isBlocked ? const Color(0xFF9CA3AF) : _primaryGreen,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: _isVerifying
-                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text(
-                            canProceed ? 'confirm_and_start_visit_btn'.tr : 'verify_store_btn'.tr,
-                            style: const TextStyle(fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
+          const SizedBox(height: 24),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'verify_store_intro_headline'.tr,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: headlineColor,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _buildNumberedStep(
+              '1', 'verify_step_1'.tr, badgeCircleBg, headlineColor),
+          const SizedBox(height: 12),
+          _buildNumberedStep(
+              '2', 'verify_step_2'.tr, badgeCircleBg, headlineColor),
+          const SizedBox(height: 12),
+          _buildNumberedStep(
+              '3', 'verify_step_3'.tr, badgeCircleBg, headlineColor),
+        ],
+      ),
     );
   }
+
+  Widget _buildNumberedStep(
+      String number, String label, Color circleBg, Color textColor) {
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: circleBg,
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            number,
+            style: const TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: _green,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: textColor,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Step 2 — Figma `10305:55363` (راجع الصورة — full-screen dark review frame).
+  Widget _buildPhotoReviewScreen() {
+    return Scaffold(
+      backgroundColor: const Color(0xFF111111),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_photoFile != null)
+                    Image.file(_photoFile!, fit: BoxFit.cover)
+                  else
+                    Container(color: Colors.black87),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(painter: _CornerFramePainter()),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x99000000), Colors.transparent],
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            onTap: _handleBack,
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: const BoxDecoration(
+                                color: Color(0x80000000),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close_rounded,
+                                  color: Colors.white, size: 20),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'review_photo_title'.tr,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 36),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              color: const Color(0xFF111111),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: _confirmPhotoAndProceed,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _green,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'use_photo_btn'.tr,
+                          style: const TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: () => _capturePhoto(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: _headlineLight,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'retake_photo_btn'.tr,
+                          style: const TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Step 3 — Figma `10305:55634`, `10307:56461`, `10308:56583` (راجع بيانات المتجر).
+  Widget _buildReviewDataBody(bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final inputBg = isDark ? Theme.of(context).cardColor : _cardGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    final mapTarget = _position != null
+        ? LatLng(_position!.latitude, _position!.longitude)
+        : (_hasStoreCoords
+            ? LatLng(widget.storeLatitude!, widget.storeLongitude!)
+            : const LatLng(24.7136, 46.6753));
+
+    final circleCenter = _hasStoreCoords
+        ? LatLng(widget.storeLatitude!, widget.storeLongitude!)
+        : mapTarget;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Storefront photo preview + frosted «إعادة التصوير» button
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              height: 172,
+              width: double.infinity,
+              color: inputBg,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_photoFile != null)
+                    Image.file(_photoFile!, fit: BoxFit.cover)
+                  else
+                    Center(
+                      child: Icon(Icons.storefront_outlined,
+                          size: 46, color: subColor),
+                    ),
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    child: InkWell(
+                      onTap: () => _capturePhoto(fromReviewData: true),
+                      borderRadius: BorderRadius.circular(9),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xE61F2421)
+                              : const Color(0xF0FFFFFF),
+                          borderRadius: BorderRadius.circular(9),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.08),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.camera_alt_outlined,
+                                size: 16, color: headlineColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              'retake_photo_btn'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: headlineColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Store Name field (borderless #F6F5F8 input + edit icon + OCR caption)
+          Text(
+            'store_name_label'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: inputBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _nameCtrl,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: headlineColor,
+                    ),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: 'enter_store_name_hint'.tr,
+                      hintStyle: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        color: subColor,
+                      ),
+                    ),
+                  ),
+                ),
+                Icon(Icons.edit_outlined, size: 18, color: subColor),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'store_name_ocr_hint'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 11,
+              color: subColor,
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Location verification elevated card (`10305:55742`)
+          Container(
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder, width: 0.8),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.location_on_outlined,
+                          color: _green, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'location_verify_title'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: headlineColor,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'location_verify_50m_desc'.tr,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 13,
+                                color: subColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 185,
+                  width: double.infinity,
+                  child: Stack(
+                    children: [
+                      GoogleMap(
+                        initialCameraPosition:
+                            CameraPosition(target: mapTarget, zoom: 17),
+                        myLocationEnabled: false,
+                        myLocationButtonEnabled: false,
+                        zoomControlsEnabled: false,
+                        circles: {
+                          Circle(
+                            circleId: const CircleId('radius_50m'),
+                            center: circleCenter,
+                            radius: 50,
+                            fillColor: _green.withValues(alpha: 0.15),
+                            strokeColor: _green.withValues(alpha: 0.6),
+                            strokeWidth: 1,
+                          ),
+                        },
+                        markers: {
+                          if (_position != null)
+                            Marker(
+                              markerId: const MarkerId('specialist_loc'),
+                              position: LatLng(
+                                  _position!.latitude, _position!.longitude),
+                            ),
+                        },
+                      ),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.12),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF3B82F6),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                      color: Colors.white, width: 1.5),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'your_location_pin_label'.tr,
+                                style: const TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1F2937),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _buildLocationStatusBox(isDark, headlineColor, subColor),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationStatusBox(
+      bool isDark, Color headlineColor, Color subColor) {
+    final retryBtnBg = isDark ? Colors.white10 : _btnSecondary;
+
+    // Case 1: Waiting for GPS (`10305:55634`)
+    if (_locating) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: retryBtnBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.sync_rounded, color: subColor, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'waiting_location_verify_title'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: headlineColor,
+                        ),
+                      ),
+                      Text(
+                        'waiting_location_verify_subtitle'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 11,
+                          color: subColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildRetryButton(retryBtnBg, headlineColor),
+        ],
+      );
+    }
+
+    // Case 2: Outside 50m (`outside` or distance > 50m)
+    final isOutside = _locationVerdict == 'outside' ||
+        (_distanceMeters != null && _distanceMeters! > 50.0);
+    if (isOutside) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isDark ? _red.withValues(alpha: 0.16) : _redSoftBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: _red, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'location_outside_title'.tr,
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _red,
+                        ),
+                      ),
+                      Text(
+                        _serverMessage ?? 'location_outside_subtitle'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 11,
+                          color: isDark ? Colors.red.shade200 : _red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              onPressed:
+                  (_requestingCorrection || _correctionSent)
+                      ? null
+                      : _requestLocationCorrection,
+              icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+              label: Text(
+                _correctionSent
+                    ? 'location_correction_sent'.tr
+                    : 'request_store_location_correction_btn'.tr,
+                style: const TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _red,
+                side: const BorderSide(color: _red),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildRetryButton(retryBtnBg, headlineColor),
+        ],
+      );
+    }
+
+    // Case 3: Inaccurate / GPS error (`10308:56583`)
+    if (_locationError || _position == null) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isDark ? _red.withValues(alpha: 0.16) : _redSoftBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.report_gmailerrorred_rounded,
+                    color: _red, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'location_inaccurate_title'.tr,
+                        style: const TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _red,
+                        ),
+                      ),
+                      Text(
+                        _serverMessage ?? 'location_inaccurate_subtitle'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 11,
+                          color: isDark ? Colors.red.shade200 : _red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildRetryButton(retryBtnBg, headlineColor),
+        ],
+      );
+    }
+
+    // Case 4: Inside allowed 50m range (`10307:56461`)
+    final distMeters = (_distanceMeters ?? _position!.accuracy).round();
+    final quality = _position!.accuracy <= 15
+        ? 'gps_quality_excellent'.tr
+        : 'gps_quality_good'.tr;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? _green.withValues(alpha: 0.16) : _greenSoftBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.check_rounded, color: _greenDark, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'location_inside_allowed_title'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.green.shade300 : _greenDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'location_distance_and_accuracy'.trParams({
+                    'meters': '$distMeters',
+                    'quality': quality,
+                  }),
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 11,
+                    color: isDark ? Colors.green.shade200 : _greenDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRetryButton(Color bg, Color textColor) {
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: ElevatedButton(
+        onPressed: _locating ? null : _fetchGps,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: textColor,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: Text(
+          'retry_btn'.tr,
+          style: TextStyle(
+            fontFamily: 'Tajawal',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Step 4 — Figma `10308:57628` (new), `10308:57815` (linked_other), `10308:57957` (under_review).
+  Widget _buildResultBody(bool isDark, Color headlineColor) {
+    final status = _ownershipStatus ?? 'new';
+    final isLinked = status == 'linked_other';
+    final isUnderReview = status == 'under_review';
+
+    final Color cardBg;
+    final Color badgeBg;
+    final Color accentText;
+    final Color heroStart;
+    final Color heroEnd;
+    final IconData heroIcon;
+    final String badgeText;
+    final String descText;
+
+    if (isLinked) {
+      cardBg = isDark ? _red.withValues(alpha: 0.14) : _redSoftBg;
+      badgeBg = isDark ? _red.withValues(alpha: 0.25) : _redBadgeBg;
+      accentText = isDark ? Colors.red.shade300 : _red;
+      heroStart = const Color(0xFFEF4444);
+      heroEnd = const Color(0xFFB91C1C);
+      heroIcon = Icons.close_rounded;
+      badgeText = 'verification_badge_linked_other'.tr;
+      descText = _serverMessage?.isNotEmpty == true
+          ? _serverMessage!
+          : 'verification_desc_linked_other'.tr;
+    } else if (isUnderReview) {
+      cardBg = isDark ? _amber.withValues(alpha: 0.14) : _amberSoftBg;
+      badgeBg = isDark ? _amber.withValues(alpha: 0.25) : const Color(0xFFFFFDF8);
+      accentText = isDark ? Colors.amber.shade300 : _amber;
+      heroStart = const Color(0xFFF5B742);
+      heroEnd = const Color(0xFFD98A1A);
+      heroIcon = Icons.schedule_rounded;
+      badgeText = 'verification_badge_under_review'.tr;
+      descText = _serverMessage?.isNotEmpty == true
+          ? _serverMessage!
+          : 'verification_desc_under_review'.tr;
+    } else {
+      cardBg = isDark ? _green.withValues(alpha: 0.14) : _greenSoftBg;
+      badgeBg = isDark ? _green.withValues(alpha: 0.25) : _greenBadgeBg;
+      accentText = isDark ? Colors.green.shade300 : _greenDark;
+      heroStart = const Color(0xFF6BC947);
+      heroEnd = const Color(0xFF2E8E3E);
+      heroIcon = Icons.check_rounded;
+      badgeText = 'verification_badge_new'.tr;
+      descText = 'verification_desc_new'.tr;
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [
+                _VerificationHeroBadge(
+                  gradientStart: heroStart,
+                  gradientEnd: heroEnd,
+                  icon: heroIcon,
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: accentText,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _nameCtrl.text.trim(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  descText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 15,
+                    height: 1.65,
+                    color: accentText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isUnderReview) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.verified_user_outlined,
+                      color: accentText, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'temp_visit_under_review_title'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: accentText,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'temp_visit_under_review_subtitle'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 12,
+                            color: accentText.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomCta(bool isDark) {
+    final disabledBg = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+    final disabledFg = isDark ? Colors.white38 : const Color(0xFF6B7280);
+
+    String label;
+    VoidCallback? onTap;
+    bool loading = false;
+
+    if (_step == _VerifyStep.intro) {
+      label = 'capture_photo_btn'.tr;
+      onTap = () => _capturePhoto();
+    } else if (_step == _VerifyStep.reviewData) {
+      label = 'verify_store_btn'.tr;
+      loading = _verifying;
+      onTap = _canTapVerifyStore ? _verifyStore : null;
+    } else {
+      final status = _ownershipStatus ?? 'new';
+      if (status == 'linked_other') {
+        label = 'explore_today_visits_btn'.tr;
+        onTap = () => Get.back(result: null);
+      } else if (status == 'under_review') {
+        label = 'start_visit_under_review_btn'.tr;
+        onTap = () => Get.back(
+              result: StorePreVisitVerifyResult(
+                approved: true,
+                storeName: _nameCtrl.text.trim(),
+                storefrontPhoto: _photoFile,
+                latitude: _position?.latitude,
+                longitude: _position?.longitude,
+                accuracy: _position?.accuracy,
+                ownershipStatus: 'under_review',
+                reviewId: _reviewId,
+              ),
+            );
+      } else {
+        label = 'confirm_and_start_visit_btn'.tr;
+        onTap = () => Get.back(
+              result: StorePreVisitVerifyResult(
+                approved: true,
+                storeName: _nameCtrl.text.trim(),
+                storefrontPhoto: _photoFile,
+                latitude: _position?.latitude,
+                longitude: _position?.longitude,
+                accuracy: _position?.accuracy,
+                ownershipStatus: 'new',
+                reviewId: _reviewId,
+              ),
+            );
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: ElevatedButton(
+          onPressed: loading ? null : onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _green,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: disabledBg,
+            disabledForegroundColor: disabledFg,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: loading
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2, color: Colors.white),
+                )
+              : Text(
+                  label,
+                  style: const TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Concentric halo + gradient circle + decorative dots matching Figma `10308:57628/57815/57957`.
+class _VerificationHeroBadge extends StatelessWidget {
+  final Color gradientStart;
+  final Color gradientEnd;
+  final IconData icon;
+
+  const _VerificationHeroBadge({
+    required this.gradientStart,
+    required this.gradientEnd,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 174,
+      height: 112,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+              left: 20, top: 34, child: _dot(7, gradientStart.withValues(alpha: 0.3))),
+          Positioned(
+              left: 4, top: 60, child: _dot(11, gradientStart.withValues(alpha: 0.25))),
+          Positioned(
+              left: 24, top: 82, child: _dot(7, gradientStart.withValues(alpha: 0.35))),
+          Positioned(
+              left: 36, top: 10, child: _dot(5, gradientStart.withValues(alpha: 0.25))),
+          Positioned(
+              right: 8, top: 26, child: _dot(7, gradientStart.withValues(alpha: 0.3))),
+          Positioned(
+              right: 20, top: 10, child: _dot(5, gradientStart.withValues(alpha: 0.25))),
+          Positioned(
+              right: 12, top: 48, child: _dot(4, gradientStart.withValues(alpha: 0.35))),
+          Container(
+            width: 110,
+            height: 110,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: gradientStart.withValues(alpha: 0.2),
+            ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 86,
+              height: 86,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [gradientStart, gradientEnd],
+                ),
+              ),
+              child: Icon(icon, color: Colors.white, size: 46),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dot(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+/// 4 white corner framing brackets matching Figma `10304:54777` & `10305:55363`.
+class _CornerFramePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 3.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final rect = Rect.fromLTWH(
+      size.width * 0.08,
+      size.height * 0.24,
+      size.width * 0.84,
+      size.height * 0.50,
+    );
+    const len = 34.0;
+    const r = 10.0;
+
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(rect.left, rect.top + len)
+        ..lineTo(rect.left, rect.top + r)
+        ..quadraticBezierTo(rect.left, rect.top, rect.left + r, rect.top)
+        ..lineTo(rect.left + len, rect.top),
+      paint,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(rect.right - len, rect.top)
+        ..lineTo(rect.right - r, rect.top)
+        ..quadraticBezierTo(rect.right, rect.top, rect.right, rect.top + r)
+        ..lineTo(rect.right, rect.top + len),
+      paint,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(rect.left, rect.bottom - len)
+        ..lineTo(rect.left, rect.bottom - r)
+        ..quadraticBezierTo(rect.left, rect.bottom, rect.left + r, rect.bottom)
+        ..lineTo(rect.left + len, rect.bottom),
+      paint,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(rect.right - len, rect.bottom)
+        ..lineTo(rect.right - r, rect.bottom)
+        ..quadraticBezierTo(rect.right, rect.bottom, rect.right, rect.bottom - r)
+        ..lineTo(rect.right, rect.bottom - len),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

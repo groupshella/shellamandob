@@ -820,18 +820,20 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                 child: ElevatedButton(
                   onPressed: () async {
                     Navigator.pop(bottomSheetContext);
-                    final verifyRes = await Get.to<Map<String, dynamic>>(
+                    final verifyRes = await Get.to<StorePreVisitVerifyResult>(
                       () => StorePreVisitVerifyScreen(
                         storeId: visit.storeId,
                         initialStoreName: visit.storeName,
+                        storeLatitude: visit.latitude,
+                        storeLongitude: visit.longitude,
                       ),
                     );
-                    if (verifyRes == null || verifyRes['verified'] != true) return;
+                    if (verifyRes == null || !verifyRes.approved) return;
                     final verifiedVisit = visit.copyWith(
-                      storeName: (verifyRes['store_name']?.toString().trim().isNotEmpty == true)
-                          ? verifyRes['store_name'].toString().trim()
+                      storeName: verifyRes.storeName.trim().isNotEmpty
+                          ? verifyRes.storeName.trim()
                           : visit.storeName,
-                      frontImagePath: verifyRes['photo_path']?.toString() ?? visit.frontImagePath,
+                      frontImagePath: verifyRes.storefrontPhoto?.path ?? visit.frontImagePath,
                     );
                     final success = await controller.startVisit(verifiedVisit);
                     if (success) {
