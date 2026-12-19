@@ -2701,7 +2701,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
     final isExtended = controller.isAutoExtended;
     final remainingMin = controller.remainingMinutes;
     final isCritical = controller.remainingVisitSeconds <= 0;
-    final totalLimitSec = isExtended ? (60 * 60) : (30 * 60);
+    final totalLimitSec = controller.maxVisitMinutes * 60;
     final elapsedSec = controller.elapsedVisitSeconds;
     final progress = (elapsedSec / totalLimitSec).clamp(0.0, 1.0);
 
