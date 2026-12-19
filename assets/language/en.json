@@ -4534,6 +4534,8 @@
   "merchant_refused_contact_hint": "You can close this visit directly after adding brief visit notes describing what happened.",
   "merchant_refused_notes_label": "Refusal Note",
   "merchant_refused_notes_hint": "Briefly describe what happened during the visit...",
+  "merchant_refused_notes_required": "Please enter the refusal reason (at least 5 characters) before continuing.",
+  "activation_window_starts_on_launch": "The 30-day window starts once the neighborhood launches",
   "visit_grades_title": "Three Visit Grades",
   "visit_grade_successful": "Successful",
   "visit_grade_effort": "Effort",

@@ -810,6 +810,7 @@ class StoreVisitsController extends GetxController {
       storeNameController.text = visit.storeName;
       managerNameController.text = visit.managerName;
       phoneController.text = visit.phone;
+      resetContactRefused();
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
       _selectedPipelineStep = visit.pipelineStep;
@@ -902,6 +903,10 @@ class StoreVisitsController extends GetxController {
       debugPrint('❌ [StoreVisitsController] startVisit api error: $e');
       _visitTimer?.cancel();
       _activeVisit = null;
+      final rollbackIdx = _allVisits.indexWhere((v) => v.id == visit.id);
+      if (rollbackIdx != -1) {
+        _allVisits[rollbackIdx] = visit;
+      }
       update();
       showCustomSnackBar(
         'حدث خطأ غير متوقع أثناء بدء الزيارة. يرجى التأكد من تسجيل الدوام والمحاولة مرة أخرى.',
@@ -915,6 +920,7 @@ class StoreVisitsController extends GetxController {
   // Resume an existing in-progress visit
   void resumeVisit(StoreVisitModel visit) {
     _activeVisit = visit.copyWith(visitStatus: StoreVisitStatus.inProgress);
+    resetContactRefused();
     storeNameController.text = visit.storeName;
     managerNameController.text = visit.managerName;
     phoneController.text = visit.phone;
@@ -1388,9 +1394,7 @@ class StoreVisitsController extends GetxController {
                 ? capturedRefusalNotes
                 : ((updated.obstaclesNotes ?? '').trim().isNotEmpty
                     ? (updated.obstaclesNotes ?? '').trim()
-                    : ((updated.closingReason ?? '').trim().isNotEmpty
-                        ? (updated.closingReason ?? '').trim()
-                        : 'رفض التاجر مشاركة بياناته أثناء الزيارة')),
+                    : (updated.closingReason ?? '').trim()),
           'openings_count': updated.openingsCount,
           'cr_number': updated.crNumber,
           'decision_maker_name': updated.decisionMakerName,

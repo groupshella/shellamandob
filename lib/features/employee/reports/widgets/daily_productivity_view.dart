@@ -159,7 +159,7 @@ class DailyProductivityView extends StatelessWidget {
               buildGradePill(
                 label: 'visit_grade_successful'.tr,
                 count: grades.successful,
-                color: const Color(0xFF30913F),
+                color: isDark ? const Color(0xFF81C784) : const Color(0xFF30913F),
                 bg: isDark ? const Color(0xFF132D1B) : const Color(0xFFE8F5E9),
                 icon: Icons.check_circle_outline_rounded,
               ),
@@ -167,7 +167,7 @@ class DailyProductivityView extends StatelessWidget {
               buildGradePill(
                 label: 'visit_grade_effort'.tr,
                 count: grades.effort,
-                color: const Color(0xFFD97706),
+                color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
                 bg: isDark ? const Color(0xFF3B280E) : const Color(0xFFFEF3C7),
                 icon: Icons.directions_walk_rounded,
               ),
@@ -175,7 +175,7 @@ class DailyProductivityView extends StatelessWidget {
               buildGradePill(
                 label: 'visit_grade_uncounted'.tr,
                 count: grades.uncounted,
-                color: const Color(0xFFDC2626),
+                color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
                 bg: isDark ? const Color(0xFF3A1618) : const Color(0xFFFEE2E2),
                 icon: Icons.cancel_outlined,
               ),

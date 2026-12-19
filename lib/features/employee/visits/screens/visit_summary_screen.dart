@@ -68,6 +68,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
         controller.storeNameController.text = widget.visit.storeName;
         controller.managerNameController.text = widget.visit.managerName;
         controller.phoneController.text = widget.visit.phone;
+        controller.resetContactRefused();
         controller.openingsController.text =
             widget.visit.openingsCount.toString();
         controller.crNumberController.text = widget.visit.crNumber;
@@ -2335,6 +2336,20 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                   final cleanCr = enteredCr.replaceAll(RegExp(r'\D'), '');
                   final isContractSigned = controller.selectedPipelineStep ==
                       StorePipelineStep.contractSigned;
+
+                  // Mandatory refusal reason when merchant refuses to share contact data
+                  if (controller.contactRefused) {
+                    final refusalNotes = controller.contactRefusedNotesController.text.trim().isNotEmpty
+                        ? controller.contactRefusedNotesController.text.trim()
+                        : controller.obstaclesController.text.trim();
+                    if (refusalNotes.length < 5) {
+                      showCustomSnackBar(
+                        'merchant_refused_notes_required'.tr,
+                        isError: true,
+                      );
+                      return;
+                    }
+                  }
 
                   // CR is optional for opening/closing non-contract visits; required only for signed contracts
                   if (isContractSigned && cleanCr.isEmpty) {
