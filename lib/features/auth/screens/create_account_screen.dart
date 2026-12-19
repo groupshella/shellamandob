@@ -246,7 +246,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                           _field(
                             controller: _nameController,
                             focusNode: _nameFocus,
-                            nextFocus: _emailFocus,
                             hint: 'enter_username'.tr,
                             inputType: TextInputType.name,
                             capitalization: TextCapitalization.words,

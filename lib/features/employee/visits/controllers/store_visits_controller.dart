@@ -62,12 +62,18 @@ class StoreVisitsController extends GetxController {
   // Item 2: Allow closing visit when merchant refuses to share contact data
   bool _contactRefused = false;
   bool get contactRefused => _contactRefused;
+  final TextEditingController contactRefusedNotesController = TextEditingController();
 
   void setContactRefused(bool refused) {
     if (_contactRefused != refused) {
       _contactRefused = refused;
       update();
     }
+  }
+
+  void resetContactRefused() {
+    _contactRefused = false;
+    contactRefusedNotesController.clear();
   }
 
   // G05: Smart Analysis Feature Flag (defaults to disabled until management approval)
@@ -1342,6 +1348,11 @@ class StoreVisitsController extends GetxController {
     _activeVisit = null;
     update();
 
+    // Capture refusal flag before resetting for next visit
+    final bool wasContactRefused = _contactRefused;
+    final String capturedRefusalNotes = contactRefusedNotesController.text.trim();
+    resetContactRefused();
+
     // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
     final Position? closePos = await acquireFreshCloseVisitLocation();
 
@@ -1366,13 +1377,17 @@ class StoreVisitsController extends GetxController {
             'close_accuracy': closePos.accuracy,
           },
           'store_name': updated.storeName,
-          'manager_name': _contactRefused ? '' : updated.managerName,
-          'phone': _contactRefused ? '' : updated.phone,
-          'contact_refused': _contactRefused ? '1' : '0',
-          if (_contactRefused && (updated.obstaclesNotes ?? '').trim().isNotEmpty)
-            'visit_notes': (updated.obstaclesNotes ?? '').trim(),
-          if (_contactRefused && (updated.obstaclesNotes ?? '').trim().isEmpty && (updated.closingReason ?? '').trim().isNotEmpty)
-            'visit_notes': (updated.closingReason ?? '').trim(),
+          'manager_name': wasContactRefused ? '' : updated.managerName,
+          'phone': wasContactRefused ? '' : updated.phone,
+          'contact_refused': wasContactRefused ? '1' : '0',
+          if (wasContactRefused)
+            'visit_notes': capturedRefusalNotes.isNotEmpty
+                ? capturedRefusalNotes
+                : ((updated.obstaclesNotes ?? '').trim().isNotEmpty
+                    ? (updated.obstaclesNotes ?? '').trim()
+                    : ((updated.closingReason ?? '').trim().isNotEmpty
+                        ? (updated.closingReason ?? '').trim()
+                        : 'رفض التاجر مشاركة بياناته أثناء الزيارة')),
           'openings_count': updated.openingsCount,
           'cr_number': updated.crNumber,
           'decision_maker_name': updated.decisionMakerName,

@@ -30,7 +30,6 @@ class NewUserSetupScreen extends StatefulWidget {
 
 class _NewUserSetupScreenState extends State<NewUserSetupScreen> {
   final FocusNode _nameFocus = FocusNode();
-  final FocusNode _emailFocus = FocusNode();
   final FocusNode _phoneFocus = FocusNode();
   final FocusNode _referCodeFocus = FocusNode();
   final TextEditingController _nameController = TextEditingController();
@@ -108,7 +107,7 @@ class _NewUserSetupScreenState extends State<NewUserSetupScreen> {
                   required: true,
                   controller: _nameController,
                   focusNode: _nameFocus,
-                  nextFocus: _isSocial ? _phoneFocus : _emailFocus,
+                  nextFocus: _isSocial ? _phoneFocus : _referCodeFocus,
                   inputType: TextInputType.name,
                   capitalization: TextCapitalization.words,
                   prefixIcon: CupertinoIcons.person_alt_circle_fill,

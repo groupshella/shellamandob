@@ -972,7 +972,7 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                             inputFill: inputFill,
                             isDark: isDark,
                           ),
-                        ] else
+                        ] else ...[
                           Text(
                             'merchant_refused_contact_hint'.tr,
                             style: TextStyle(
@@ -981,6 +981,18 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                               color: subText,
                             ),
                           ),
+                          const SizedBox(height: 10),
+                          _buildInputField(
+                            label: 'merchant_refused_notes_label'.tr,
+                            controller: controller.contactRefusedNotesController,
+                            hintText: 'merchant_refused_notes_hint'.tr,
+                            readOnly: !_isEditable,
+                            onChanged: (_) => _syncInputsToController(controller),
+                            darkText: darkText,
+                            inputFill: inputFill,
+                            isDark: isDark,
+                          ),
+                        ],
                       ],
                     ),
 
