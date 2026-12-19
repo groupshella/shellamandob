@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sixam_mart/api/api_client.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import '../models/store_visit_model.dart';
@@ -182,6 +183,59 @@ class StoreVisitsController extends GetxController {
   bool _hasShownTimeoutModalForActive = false;
   VoidCallback? onActiveVisitTimedOut;
 
+  String get _todayDraftsStorageKey =>
+      'specialist_visit_drafts_${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
+
+  Future<void> loadTodayDraftsFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_todayDraftsStorageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _draftVisits
+          ..clear()
+          ..addAll(decoded
+              .whereType<Map>()
+              .map((m) => StoreVisitModel.fromJson(Map<String, dynamic>.from(m))));
+        update();
+      }
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _draftToMap(StoreVisitModel d) => {
+        'id': d.id,
+        'store_id': d.storeId,
+        'store_name': d.storeName,
+        'address': d.address,
+        'manager_name': d.managerName,
+        'phone': d.phone,
+        'cr_number': d.crNumber,
+        'pipeline_step': d.pipelineStep.name,
+        'visit_status': d.visitStatus.name,
+        'started_at': d.startedAt?.toIso8601String(),
+        'front_image': d.frontImagePath,
+        'inside_image': d.insideImagePath,
+        'duration_minutes': d.durationMinutes,
+      };
+
+  Future<void> _persistTodayDrafts() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(_draftVisits.map(_draftToMap).toList());
+      await prefs.setString(_todayDraftsStorageKey, encoded);
+    } catch (_) {}
+  }
+
+  void removeDraftById(String visitId) {
+    final before = _draftVisits.length;
+    _draftVisits.removeWhere((d) => d.id == visitId);
+    if (_draftVisits.length != before) {
+      _persistTodayDrafts();
+      update();
+    }
+  }
+
   StoreVisitModel? saveActiveVisitAsDraft() {
     final current = _activeVisit;
     if (current == null) return null;
@@ -196,6 +250,7 @@ class StoreVisitsController extends GetxController {
     _draftVisits.removeWhere((d) => d.id == draft.id);
     _draftVisits.insert(0, draft);
     _activeVisit = null;
+    _persistTodayDrafts();
     update();
     return draft;
   }
@@ -492,7 +547,16 @@ class StoreVisitsController extends GetxController {
 
   bool isLoading = false;
 
-  String get zoneName => 'غرب الرياض';
+  String _assignedZoneName = '';
+  String get zoneName => _assignedZoneName;
+
+  void setAssignedZoneName(String name) {
+    final clean = name.trim();
+    if (clean.isNotEmpty && clean != _assignedZoneName) {
+      _assignedZoneName = clean;
+      update();
+    }
+  }
 
   // Visits lists (Real database data only)
   final List<StoreVisitModel> _allVisits = [];
@@ -701,6 +765,7 @@ class StoreVisitsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    loadTodayDraftsFromStorage();
     loadVisits();
     loadRewardSettings();
     loadMerchantPromos();
@@ -1396,6 +1461,7 @@ class StoreVisitsController extends GetxController {
     final bool wasContactRefused = _contactRefused;
     final String capturedRefusalNotes = contactRefusedNotesController.text.trim();
     resetContactRefused();
+    removeDraftById(updated.id);
 
     // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
     final Position? closePos = await acquireFreshCloseVisitLocation();

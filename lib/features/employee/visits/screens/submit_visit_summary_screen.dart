@@ -8,6 +8,7 @@ import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
+import 'follow_up_scheduled_success_screen.dart';
 
 /// Submit Visit Summary Screen matching Figma (9905:30349 & 9944:99720):
 /// 1. ملخص الوقت
@@ -159,6 +160,17 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         margin: const EdgeInsets.all(16),
         duration: const Duration(seconds: 3),
       );
+
+      if (widget.visit.nextFollowUpDate != null) {
+        final lang = Get.locale?.languageCode ?? 'ar';
+        final dt = widget.visit.nextFollowUpDate!;
+        Get.offAll(() => FollowUpScheduledSuccessScreen(
+              storeName: widget.visit.storeName,
+              dateText: DateFormat('d MMMM y', lang).format(dt),
+              timeText: DateFormat('hh:mm a', lang).format(dt),
+            ));
+        return;
+      }
 
       if (Get.isRegistered<EmployeeNavigationController>()) {
         Get.find<EmployeeNavigationController>().changeIndex(2);

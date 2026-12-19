@@ -9,6 +9,8 @@ import '../models/store_visit_model.dart';
 import 'visit_summary_screen.dart';
 import 'submit_visit_summary_screen.dart';
 import 'active_store_visit_screen.dart';
+import 'visit_drafts_screen.dart';
+import 'store_pre_visit_verify_screen.dart';
 import 'store_visit_detail_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'zone_stores_demand_screen.dart';
@@ -112,6 +114,17 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
             scrolledUnderElevation: 0,
             centerTitle: true,
             actions: [
+              GetBuilder<StoreVisitsController>(
+                builder: (c) => IconButton(
+                  tooltip: 'draft_visits_title'.tr,
+                  onPressed: () => Get.to(() => const VisitDraftsScreen()),
+                  icon: Badge(
+                    isLabelVisible: c.draftVisits.isNotEmpty,
+                    label: Text('${c.draftVisits.length}'),
+                    child: const Icon(Icons.edit_note_rounded, color: _primaryGreen),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'stores_list_title'.tr,
                 onPressed: () => Get.to(() => const ZoneStoresDemandScreen()),
@@ -807,9 +820,22 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                 child: ElevatedButton(
                   onPressed: () async {
                     Navigator.pop(bottomSheetContext);
-                    final success = await controller.startVisit(visit);
+                    final verifyRes = await Get.to<Map<String, dynamic>>(
+                      () => StorePreVisitVerifyScreen(
+                        storeId: visit.storeId,
+                        initialStoreName: visit.storeName,
+                      ),
+                    );
+                    if (verifyRes == null || verifyRes['verified'] != true) return;
+                    final verifiedVisit = visit.copyWith(
+                      storeName: (verifyRes['store_name']?.toString().trim().isNotEmpty == true)
+                          ? verifyRes['store_name'].toString().trim()
+                          : visit.storeName,
+                      frontImagePath: verifyRes['photo_path']?.toString() ?? visit.frontImagePath,
+                    );
+                    final success = await controller.startVisit(verifiedVisit);
                     if (success) {
-                      Get.to(() => ActiveStoreVisitScreen(visit: visit));
+                      Get.to(() => ActiveStoreVisitScreen(visit: verifiedVisit));
                     }
                   },
                   style: ElevatedButton.styleFrom(

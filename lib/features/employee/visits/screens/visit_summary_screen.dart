@@ -2326,12 +2326,22 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Frame 2085664369: متابعة لنتيجة الزيارة
-            SizedBox(
+            // Frame 2085664369: متابعة لنتيجة الزيارة — disabled until 3 mandatory fields are met (Ali 10324:33062)
+            Builder(builder: (_) {
+              final bool hasInsidePhoto =
+                  (controller.insideImagePath?.trim().isNotEmpty ?? false) ||
+                      (currentVisit.insideImagePath?.trim().isNotEmpty ?? false);
+              final bool hasContactOrRefusal = controller.contactRefused
+                  ? (controller.contactRefusedNotesController.text.trim().length >= 5 ||
+                      controller.obstaclesController.text.trim().length >= 5)
+                  : (controller.managerNameController.text.trim().isNotEmpty &&
+                      controller.phoneController.text.trim().isNotEmpty);
+              final bool canFinishVisit = hasInsidePhoto && hasContactOrRefusal;
+              return SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
-                onPressed: () async {
+                onPressed: !canFinishVisit ? null : () async {
                   final enteredCr = controller.crNumberController.text.trim();
                   final cleanCr = enteredCr.replaceAll(RegExp(r'\D'), '');
                   final isContractSigned = controller.selectedPipelineStep ==
@@ -2453,7 +2463,8 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
                   ),
                 ),
               ),
-            ),
+            );
+            }),
           ],
         ),
       );

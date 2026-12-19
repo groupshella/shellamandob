@@ -40,6 +40,8 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
   Position? _currentPosition;
   bool _isLocating = false;
   bool _isVerifying = false;
+  bool _isSubmittingCorrection = false;
+  bool _correctionRequested = false;
   String? _locationVerdict; // inside | outside | inaccurate
   String? _ownershipStatus; // new | linked_other | under_review
   String? _serverMessage;
@@ -129,6 +131,45 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
       }
     } finally {
       if (mounted) setState(() => _isVerifying = false);
+    }
+  }
+
+  Future<void> _requestLocationCorrection() async {
+    if (_currentPosition == null) {
+      await _fetchCurrentLocation();
+      if (_currentPosition == null) {
+        showCustomSnackBar('waiting_location_accuracy'.tr, isError: true);
+        return;
+      }
+    }
+    if (_storefrontPhoto == null) {
+      showCustomSnackBar('capture_storefront_for_correction'.tr, isError: true);
+      return;
+    }
+    setState(() => _isSubmittingCorrection = true);
+    try {
+      final res = await Get.find<ApiClient>().postMultipartData(
+        '/api/v1/customer/marketer/stores/verify',
+        {
+          'store_name': _storeNameController.text.trim(),
+          'latitude': _currentPosition!.latitude.toString(),
+          'longitude': _currentPosition!.longitude.toString(),
+          'accuracy': _currentPosition!.accuracy.toString(),
+          'request_location_correction': '1',
+          if (widget.storeId != null) 'store_id': widget.storeId.toString(),
+        },
+        [MultipartBody('front_image', _storefrontPhoto!)],
+      );
+      if (!mounted) return;
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        setState(() => _correctionRequested = true);
+        showCustomSnackBar('location_correction_sent'.tr, isError: false);
+      } else {
+        final msg = (res.body is Map ? res.body['message']?.toString() : null) ?? 'verify_store_failed'.tr;
+        showCustomSnackBar(msg, isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingCorrection = false);
     }
   }
 
@@ -322,6 +363,30 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                         color: (isBlocked || isLocationError)
                             ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
                             : (isDark ? const Color(0xFF81C784) : _primaryGreen),
+                      ),
+                    ),
+                  ),
+                ],
+
+                if (_locationVerdict == 'outside') ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: (_isSubmittingCorrection || _correctionRequested)
+                          ? null
+                          : _requestLocationCorrection,
+                      icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                      label: Text(
+                        _correctionRequested
+                            ? 'location_correction_sent'.tr
+                            : 'request_store_location_correction_btn'.tr,
+                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                        side: BorderSide(color: isDark ? const Color(0xFFD97706) : const Color(0xFFF59E0B)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
