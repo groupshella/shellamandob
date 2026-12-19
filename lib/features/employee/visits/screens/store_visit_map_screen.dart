@@ -10,6 +10,7 @@ import '../../../../common/controllers/theme_controller.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import 'active_store_visit_screen.dart';
+import 'store_pre_visit_verify_screen.dart';
 import 'visit_summary_screen.dart';
 import 'submit_visit_summary_screen.dart';
 
@@ -652,9 +653,25 @@ class _StoreVisitMapScreenState extends State<StoreVisitMapScreen> {
                         controller.resumeVisit(visit);
                         Get.to(() => VisitSummaryScreen(visit: visit, isReadOnly: false));
                       } else {
-                        controller.startVisit(visit).then((success) {
+                        Get.to<StorePreVisitVerifyResult>(
+                          () => StorePreVisitVerifyScreen(
+                            storeId: visit.storeId,
+                            initialStoreName: visit.storeName,
+                            storeLatitude: visit.latitude,
+                            storeLongitude: visit.longitude,
+                          ),
+                        )?.then((verifyRes) async {
+                          if (verifyRes == null || !verifyRes.approved) return;
+                          final verifiedVisit = visit.copyWith(
+                            storeName: verifyRes.storeName.trim().isNotEmpty
+                                ? verifyRes.storeName.trim()
+                                : visit.storeName,
+                            frontImagePath:
+                                verifyRes.storefrontPhoto?.path ?? visit.frontImagePath,
+                          );
+                          final success = await controller.startVisit(verifiedVisit);
                           if (success) {
-                            Get.to(() => ActiveStoreVisitScreen(visit: visit));
+                            Get.to(() => ActiveStoreVisitScreen(visit: verifiedVisit));
                           }
                         });
                       }
