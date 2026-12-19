@@ -879,10 +879,13 @@ class StoreVisitsController extends GetxController {
           );
           return true;
         } else {
-          // Server error / rejection (e.g. shift not active)
+          // Server error / rejection (e.g. shift not active or signboard photo required)
           final errorMsg = res.body?['message'] ?? 'يجب تسجيل الحضور وبدء الدوام الرسمي أولاً قبل بدء أي زيارة ميدانية.';
           _visitTimer?.cancel();
           _activeVisit = null;
+          if (index != -1) {
+            _allVisits[index] = visit;
+          }
           update();
           showCustomSnackBar(errorMsg.toString(), isError: true, showDuration: 4);
           return false;
