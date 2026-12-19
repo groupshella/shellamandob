@@ -8,9 +8,7 @@ import '../models/store_visit_model.dart';
 import 'merchant_objections_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'visit_documentation_stepper_screen.dart';
-import 'visit_summary_screen.dart';
 import 'visit_drafts_screen.dart';
-import 'follow_up_task_screen.dart';
 import '../widgets/visit_outcome_bottom_sheet.dart';
 import '../../screens/employee_main_screen.dart';
 // import '../widgets/preliminary_store_onboarding_card.dart';
@@ -764,10 +762,21 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                 if (chosen == null) return;
                 controller.setPipelineStep(chosen.pipelineStep);
                 final updated = currentVisit.copyWith(pipelineStep: chosen.pipelineStep);
-                if (chosen.requiresSchedule) {
-                  Get.to(() => FollowUpTaskScreen(visit: updated));
+                if (chosen.key == 'owner_absent') {
+                  Get.to(() => VisitDocumentationStepperScreen(
+                        visit: updated,
+                        flow: VisitDocumentationFlow.decisionMakerAbsent,
+                      ));
+                } else if (chosen.key == 'refused') {
+                  Get.to(() => VisitDocumentationStepperScreen(
+                        visit: updated,
+                        flow: VisitDocumentationFlow.contractRefused,
+                      ));
                 } else {
-                  Get.to(() => VisitSummaryScreen(visit: updated));
+                  Get.to(() => VisitDocumentationStepperScreen(
+                        visit: updated,
+                        flow: VisitDocumentationFlow.full,
+                      ));
                 }
               },
               style: OutlinedButton.styleFrom(

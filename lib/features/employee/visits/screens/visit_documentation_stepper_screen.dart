@@ -6,22 +6,36 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import '../../../chat/screens/chat_screen.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import '../widgets/add_store_contact_sheet.dart';
-import 'visit_summary_screen.dart';
+import '../widgets/merchant_promo_library_bottom_sheet.dart';
+import 'follow_up_scheduled_success_screen.dart';
+import 'submit_visit_summary_screen.dart';
+
+/// Supported post-visit flows in Figma Section `10358:47526`:
+enum VisitDocumentationFlow {
+  /// Row 1: 6-step full documentation (Inside Photo -> Store Data -> Manager Data -> Interest -> Offers -> Submit Summary)
+  full,
+
+  /// Row 2: 3-step decision maker absent (Inside Photo -> Present Person & Owner -> Next Follow-up -> Success)
+  decisionMakerAbsent,
+
+  /// Row 3: 3-step contract refused (Inside Photo -> Optional Owner Data / Close or Optional Follow-up -> Success)
+  contractRefused,
+}
 
 /// Unified Post-Visit Documentation Stepper matching Figma Section `10358:47526`:
-/// - Step 1 (`10324:36352` / `10328:48538` / `10328:48564` / `10328:48619`): صورة داخل المتجر (Live Front CameraPreview)
-/// - Step 2 (`10324:36523`): بيانات المحل (عدد الفتحات، الفروع المتعددة + تحديد الموقع، السجل التجاري الاختياري)
-/// - Step 3 (`10324:36767` + `9699:6272`): بيانات المسؤول + خيار رفض البيانات + جهات اتصال المتجر والتدريب
 class VisitDocumentationStepperScreen extends StatefulWidget {
   final StoreVisitModel visit;
+  final VisitDocumentationFlow flow;
 
   const VisitDocumentationStepperScreen({
     super.key,
     required this.visit,
+    this.flow = VisitDocumentationFlow.full,
   });
 
   @override
@@ -39,9 +53,13 @@ class _VisitDocumentationStepperScreenState
   static const Color _cardGray = Color(0xFFF6F5F8);
   static const Color _btnSecondary = Color(0xFFF6F6F6);
 
-  int _currentStep = 1; // 1: Inside Photo, 2: Store Data, 3: Manager Data
+  int _currentStep = 1;
   bool _inCameraMode = false;
   bool _inPhotoReview = false;
+  bool _submitting = false;
+
+  DateTime? _followUpDate;
+  TimeOfDay? _followUpTime;
 
   CameraController? _cameraCtrl;
   bool _cameraInitializing = false;
@@ -316,46 +334,162 @@ class _VisitDocumentationStepperScreenState
       final path = controller.insideImagePath ?? widget.visit.insideImagePath;
       return path != null && path.trim().isNotEmpty;
     }
-    if (_currentStep == 2) {
-      return true; // CR & branches are optional per Ali's approved policy
-    }
-    if (_currentStep == 3) {
-      if (controller.contactRefused) {
-        return controller.contactRefusedNotesController.text.trim().length >= 5;
+
+    if (widget.flow == VisitDocumentationFlow.full) {
+      if (_currentStep == 2) return true; // CR & branches optional
+      if (_currentStep == 3) {
+        if (controller.contactRefused) {
+          return controller.contactRefusedNotesController.text.trim().length >= 5;
+        }
+        return controller.managerNameController.text.trim().isNotEmpty &&
+            controller.phoneController.text.trim().length >= 8;
       }
-      return controller.managerNameController.text.trim().isNotEmpty &&
-          controller.phoneController.text.trim().length >= 8;
+      if (_currentStep == 4) {
+        return controller.selectedInterestStatus.isNotEmpty;
+      }
+      return true;
+    }
+
+    if (widget.flow == VisitDocumentationFlow.decisionMakerAbsent) {
+      if (_currentStep == 2) {
+        return controller.selectedInterviewedPersonRole != null &&
+            controller.selectedInterviewedPersonRole!.isNotEmpty;
+      }
+      if (_currentStep == 3) {
+        return !_submitting && _followUpDate != null && _followUpTime != null;
+      }
+    }
+
+    if (widget.flow == VisitDocumentationFlow.contractRefused) {
+      if (_currentStep == 2) return !_submitting;
+      if (_currentStep == 3) {
+        return !_submitting && _followUpDate != null && _followUpTime != null;
+      }
     }
     return true;
   }
 
-  void _handleNext(StoreVisitsController controller) {
+  StoreVisitModel _buildUpdatedVisit(
+    StoreVisitsController controller, {
+    StoreVisitStatus? statusOverride,
+    StorePipelineStep? pipelineOverride,
+    DateTime? followUpDateTime,
+  }) {
+    final parsedOpenings =
+        int.tryParse(controller.openingsController.text.trim());
+    final isAbsent = widget.flow == VisitDocumentationFlow.decisionMakerAbsent;
+    final mgrName = isAbsent
+        ? controller.decisionMakerNameController.text.trim()
+        : (controller.contactRefused
+            ? ''
+            : controller.managerNameController.text.trim());
+    final mgrPhone = isAbsent
+        ? controller.decisionMakerPhoneController.text.trim()
+        : (controller.contactRefused
+            ? ''
+            : controller.phoneController.text.trim());
+
+    return widget.visit.copyWith(
+      openingsCount: (parsedOpenings != null && parsedOpenings > 0)
+          ? parsedOpenings
+          : widget.visit.openingsCount,
+      crNumber: controller.crNumberController.text.trim(),
+      managerName: mgrName,
+      phone: mgrPhone,
+      insideImagePath:
+          controller.insideImagePath ?? widget.visit.insideImagePath,
+      confidentialNotes: controller.confidentialNotesController.text.trim(),
+      interestStatus: controller.selectedInterestStatus,
+      pipelineStep: pipelineOverride ?? controller.selectedPipelineStep,
+      obstaclesNotes: controller.obstaclesController.text.trim(),
+      nextFollowUpCommitments: controller.commitmentsController.text.trim(),
+      nextFollowUpDate: followUpDateTime,
+      visitStatus: statusOverride ?? widget.visit.visitStatus,
+    );
+  }
+
+  Future<void> _submitFollowUpAndFinish(StoreVisitsController controller) async {
+    if (_followUpDate == null || _followUpTime == null) {
+      Get.snackbar('', 'select_date_and_time_first'.tr,
+          snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final scheduled = DateTime(
+        _followUpDate!.year,
+        _followUpDate!.month,
+        _followUpDate!.day,
+        _followUpTime!.hour,
+        _followUpTime!.minute,
+      );
+      final updated = _buildUpdatedVisit(
+        controller,
+        statusOverride: StoreVisitStatus.followUp,
+        pipelineOverride:
+            widget.flow == VisitDocumentationFlow.contractRefused
+                ? StorePipelineStep.rejected
+                : StorePipelineStep.notMet,
+        followUpDateTime: scheduled,
+      );
+      final ok = await controller.submitAndFinishVisit(targetVisit: updated);
+      if (!mounted) return;
+      if (ok) {
+        final dateText = DateFormat('d MMM yyyy').format(scheduled);
+        final timeText = _followUpTime!.format(context);
+        Get.offAll(() => FollowUpScheduledSuccessScreen(
+              storeName: updated.storeName,
+              dateText: dateText,
+              timeText: timeText,
+            ));
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _finishRefusedWithoutFollowUp(
+      StoreVisitsController controller) async {
+    setState(() => _submitting = true);
+    try {
+      final updated = _buildUpdatedVisit(
+        controller,
+        statusOverride: StoreVisitStatus.completed,
+        pipelineOverride: StorePipelineStep.rejected,
+      );
+      final ok = await controller.submitAndFinishVisit(targetVisit: updated);
+      if (!mounted) return;
+      if (ok) {
+        Get.back();
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _handleNext(StoreVisitsController controller) async {
     if (!_canProceed(controller)) return;
+
+    if (widget.flow == VisitDocumentationFlow.full) {
+      if (_currentStep < 5) {
+        setState(() => _currentStep++);
+        controller.registerActivity();
+      } else {
+        final updatedVisit = _buildUpdatedVisit(controller);
+        Get.to(() => SubmitVisitSummaryScreen(
+              visit: updatedVisit,
+              isReadOnly: false,
+            ));
+      }
+      return;
+    }
+
+    // Shortened flows (decisionMakerAbsent / contractRefused): 3 steps
     if (_currentStep < 3) {
       setState(() => _currentStep++);
       controller.registerActivity();
     } else {
-      final parsedOpenings =
-          int.tryParse(controller.openingsController.text.trim());
-      final updatedVisit = widget.visit.copyWith(
-        openingsCount:
-            (parsedOpenings != null && parsedOpenings > 0) ? parsedOpenings : widget.visit.openingsCount,
-        crNumber: controller.crNumberController.text.trim(),
-        managerName: controller.contactRefused
-            ? ''
-            : controller.managerNameController.text.trim(),
-        phone: controller.contactRefused
-            ? ''
-            : controller.phoneController.text.trim(),
-        insideImagePath:
-            controller.insideImagePath ?? widget.visit.insideImagePath,
-        confidentialNotes: controller.confidentialNotesController.text.trim(),
-      );
-      Get.to(() => VisitSummaryScreen(
-            visit: updatedVisit,
-            isReadOnly: false,
-            preserveControllerState: true,
-          ));
+      await _submitFollowUpAndFinish(controller);
     }
   }
 
@@ -427,7 +561,7 @@ class _VisitDocumentationStepperScreenState
                     size: 28, color: headlineColor),
               ),
               title: Text(
-                'doc_and_fill_data_btn'.tr,
+                _headerTitleKey.tr,
                 style: TextStyle(
                   fontFamily: 'Tajawal',
                   fontSize: 18,
@@ -439,7 +573,11 @@ class _VisitDocumentationStepperScreenState
             body: SafeArea(
               child: Column(
                 children: [
-                  _buildSixStepDots(_currentStep, isDark),
+                  _buildStepDots(
+                    _currentStep,
+                    widget.flow == VisitDocumentationFlow.full ? 6 : 3,
+                    isDark,
+                  ),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
@@ -460,14 +598,8 @@ class _VisitDocumentationStepperScreenState
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _currentStep == 1
-                        ? _buildStep1InsidePhoto(
-                            controller, isDark, headlineColor)
-                        : _currentStep == 2
-                            ? _buildStep2StoreData(
-                                controller, isDark, headlineColor)
-                            : _buildStep3ManagerData(
-                                controller, isDark, headlineColor),
+                    child: _buildActiveStepBody(
+                        controller, isDark, headlineColor),
                   ),
                   _buildStickyFooter(controller, isDark, headlineColor),
                 ],
@@ -479,14 +611,48 @@ class _VisitDocumentationStepperScreenState
     );
   }
 
-  /// 6-segment StepDots matching Figma Section `10358:47526` (`w: 22, h: 4, gap: 7`).
-  Widget _buildSixStepDots(int activeCount, bool isDark) {
+  String get _headerTitleKey {
+    if (widget.flow == VisitDocumentationFlow.full) {
+      return 'doc_and_fill_data_btn';
+    }
+    if (_currentStep == 1) return 'doc_and_fill_data_btn';
+    if (_currentStep == 2) return 'visit_summary_header_title';
+    return 'next_followup_header_title';
+  }
+
+  Widget _buildActiveStepBody(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    if (_currentStep == 1) {
+      return _buildStep1InsidePhoto(controller, isDark, headlineColor);
+    }
+    if (widget.flow == VisitDocumentationFlow.full) {
+      switch (_currentStep) {
+        case 2:
+          return _buildStep2StoreData(controller, isDark, headlineColor);
+        case 3:
+          return _buildStep3ManagerData(controller, isDark, headlineColor);
+        case 4:
+          return _buildStep4InterestLevel(controller, isDark, headlineColor);
+        default:
+          return _buildStep5AdditionalOffers(controller, isDark, headlineColor);
+      }
+    }
+    if (_currentStep == 2) {
+      return widget.flow == VisitDocumentationFlow.decisionMakerAbsent
+          ? _buildShortStep2DecisionMaker(controller, isDark, headlineColor)
+          : _buildShortStep2RefusedOptional(controller, isDark, headlineColor);
+    }
+    return _buildShortStep3FollowUp(controller, isDark, headlineColor);
+  }
+
+  /// Dynamic StepDots matching Figma Section `10358:47526` (6 for full, 3 for shortened).
+  Widget _buildStepDots(int activeCount, int totalCount, bool isDark) {
     final inactiveColor = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 10, left: 16, right: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(6, (index) {
+        children: List.generate(totalCount, (index) {
           final isActive = index < activeCount;
           return Container(
             width: 22,
@@ -1330,6 +1496,857 @@ class _VisitDocumentationStepperScreenState
     );
   }
 
+  /// Step 4 (Full Flow) — Figma `10324:36874` (مدى الاهتمام).
+  Widget _buildStep4InterestLevel(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final inputBg = isDark ? Colors.white10 : _cardGray;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    final interestChips = [
+      {'key': 'very_interested', 'label': 'very_interested'.tr},
+      {'key': 'interested', 'label': 'interested'.tr},
+      {'key': 'requested_grace_period', 'label': 'requested_grace_period'.tr},
+      {'key': 'not_interested', 'label': 'not_interested'.tr},
+      {'key': 'needs_follow_up', 'label': 'needs_follow_up'.tr},
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        children: [
+          Text(
+            'interest_level_step_title'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'verify_required_data_subtitle'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13,
+              color: subColor,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder, width: 0.8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'interest_status_label'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: interestChips.map((item) {
+                    final selected =
+                        controller.selectedInterestStatus == item['key'];
+                    return _buildPillChip(
+                      label: item['label']!,
+                      selected: selected,
+                      borderColor: cardBorder,
+                      textColor: headlineColor,
+                      onTap: () => controller.setInterestStatus(item['key']!),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder, width: 0.8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'pipeline_step_label'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'pipeline_step_subtitle'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 12,
+                    color: subColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: StorePipelineStep.values.map((step) {
+                    final selected = controller.selectedPipelineStep == step;
+                    return _buildPillChip(
+                      label: step.label,
+                      selected: selected,
+                      borderColor: cardBorder,
+                      textColor: headlineColor,
+                      onTap: () => controller.setPipelineStep(step),
+                    );
+                  }).toList(),
+                ),
+                if (controller.selectedPipelineStep !=
+                    StorePipelineStep.contractSigned) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'not_closing_reason_label'.tr,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: headlineColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: inputBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: TextField(
+                      controller: controller.obstaclesController,
+                      onChanged: (_) => controller.registerActivity(),
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        color: headlineColor,
+                      ),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        hintText: 'not_closing_reason_hint'.tr,
+                        hintStyle: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          color: subColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Step 5 (Full Flow) — Figma `10325:37511` + `9716:48376` (عروض إضافية).
+  Widget _buildStep5AdditionalOffers(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final inputBg = isDark ? Colors.white10 : _cardGray;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        children: [
+          Text(
+            'additional_offers_step_title'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'verify_required_data_subtitle'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13,
+              color: subColor,
+            ),
+          ),
+          const SizedBox(height: 16),
+          InkWell(
+            onTap: () => MerchantPromoLibraryBottomSheet.show(
+              context,
+              storeId: widget.visit.storeId,
+              visitId: widget.visit.id,
+              storeName: widget.visit.storeName,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? _green.withValues(alpha: 0.12) : _greenSoftBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? _green.withValues(alpha: 0.3) : _greenSoftBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.campaign_outlined, color: _green, size: 24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ready_merchant_offers_title'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: headlineColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'ready_merchant_offers_subtitle'.tr,
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
+                            fontSize: 12,
+                            color: subColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: subColor),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder, width: 0.8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'commitments_required_label'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: inputBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: TextField(
+                    controller: controller.commitmentsController,
+                    onChanged: (_) => controller.registerActivity(),
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 14,
+                      color: headlineColor,
+                    ),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: 'commitments_required_hint'.tr,
+                      hintStyle: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        color: subColor,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'obstacles_and_issues_label'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: inputBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: TextField(
+                    controller: controller.obstaclesController,
+                    maxLines: 2,
+                    onChanged: (_) => controller.registerActivity(),
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 14,
+                      color: headlineColor,
+                    ),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: 'select_dots_hint'.tr,
+                      hintStyle: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        color: subColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shortened Flow (Decision Maker Absent) Step 2 — Figma `9710:47944`.
+  Widget _buildShortStep2DecisionMaker(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final inputBg = isDark ? Colors.white10 : _cardGray;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    final roles = [
+      {'key': 'manager', 'label': 'role_branch_manager'.tr},
+      {'key': 'cashier', 'label': 'role_cashier'.tr},
+      {'key': 'worker', 'label': 'role_worker'.tr},
+      {'key': 'other', 'label': 'role_other'.tr},
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'decision_maker_data_title'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder, width: 0.8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'present_person_role_label'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: roles.map((r) {
+                    final selected =
+                        controller.selectedInterviewedPersonRole == r['key'];
+                    return _buildPillChip(
+                      label: r['label']!,
+                      selected: selected,
+                      borderColor: cardBorder,
+                      textColor: headlineColor,
+                      onTap: () =>
+                          controller.setInterviewedPersonRole(r['key']),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'manager_data_step_title'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildOwnerContactCard(
+            nameCtrl: controller.decisionMakerNameController,
+            phoneCtrl: controller.decisionMakerPhoneController,
+            controller: controller,
+            cardBg: cardBg,
+            cardBorder: cardBorder,
+            inputBg: inputBg,
+            headlineColor: headlineColor,
+            subColor: subColor,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shortened Flow (Contract Refused) Step 2 — Figma `10328:49119`.
+  Widget _buildShortStep2RefusedOptional(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final inputBg = isDark ? Colors.white10 : _cardGray;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'manager_data_step_title'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: headlineColor,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'optional_tag'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 13,
+                  color: subColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildOwnerContactCard(
+            nameCtrl: controller.managerNameController,
+            phoneCtrl: controller.phoneController,
+            controller: controller,
+            cardBg: cardBg,
+            cardBorder: cardBorder,
+            inputBg: inputBg,
+            headlineColor: headlineColor,
+            subColor: subColor,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOwnerContactCard({
+    required TextEditingController nameCtrl,
+    required TextEditingController phoneCtrl,
+    required StoreVisitsController controller,
+    required Color cardBg,
+    required Color cardBorder,
+    required Color inputBg,
+    required Color headlineColor,
+    required Color subColor,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder, width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'owner_manager_name_label'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 50,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: inputBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TextField(
+              controller: nameCtrl,
+              onChanged: (_) => controller.registerActivity(),
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 14,
+                color: headlineColor,
+              ),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                hintText: 'manager_name_hint'.tr,
+                hintStyle: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 13,
+                  color: subColor,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'owner_phone_contact_label'.tr,
+            style: TextStyle(
+              fontFamily: 'Tajawal',
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: headlineColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 50,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: inputBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    onChanged: (_) => controller.registerActivity(),
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 14,
+                      color: headlineColor,
+                    ),
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: '5xxxxxxxx',
+                      hintStyle: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 13,
+                        color: subColor,
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 22,
+                  color: cardBorder,
+                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                Text(
+                  '+966',
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: headlineColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shortened Flows Step 3 — Figma `10325:38003` (المتابعة القادمة).
+  Widget _buildShortStep3FollowUp(
+      StoreVisitsController controller, bool isDark, Color headlineColor) {
+    final subColor = isDark ? Colors.white70 : _bodyGray;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final inputBg = isDark ? Colors.white10 : _cardGray;
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
+
+    final dateLabel = _followUpDate != null
+        ? DateFormat('d/M/yyyy').format(_followUpDate!)
+        : 'dd / mm / yyyy';
+    final timeLabel =
+        _followUpTime != null ? _followUpTime!.format(context) : '-- : --';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cardBorder, width: 0.8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'schedule_next_appointment_title'.tr,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: headlineColor,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'date_label'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: headlineColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _followUpDate ??
+                                DateTime.now().add(const Duration(days: 1)),
+                            firstDate: DateTime.now(),
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 90)),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _followUpDate = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: inputBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.calendar_today_outlined,
+                                  size: 16, color: subColor),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  dateLabel,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13,
+                                    color: _followUpDate != null
+                                        ? headlineColor
+                                        : subColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'time_label'.tr,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: headlineColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showTimePicker(
+                            context: context,
+                            initialTime:
+                                _followUpTime ?? const TimeOfDay(hour: 11, minute: 0),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _followUpTime = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: inputBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.access_time_rounded,
+                                  size: 17, color: subColor),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  timeLabel,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13,
+                                    color: _followUpTime != null
+                                        ? headlineColor
+                                        : subColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'followup_notes_optional_label'.tr,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: headlineColor,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: inputBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TextField(
+                controller: controller.commitmentsController,
+                maxLines: 3,
+                onChanged: (_) => controller.registerActivity(),
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 14,
+                  color: headlineColor,
+                ),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  hintText: 'followup_notes_hint'.tr,
+                  hintStyle: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 13,
+                    color: subColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPillChip({
+    required String label,
+    required bool selected,
+    required Color borderColor,
+    required Color textColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(99),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? _green.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(
+            color: selected ? _green : borderColor,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Tajawal',
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? _green : textColor,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Sticky bottom footer matching every frame in Figma `10358:47526`.
   Widget _buildStickyFooter(
       StoreVisitsController controller, bool isDark, Color headlineColor) {
@@ -1337,72 +2354,115 @@ class _VisitDocumentationStepperScreenState
     final disabledBg = isDark ? Colors.white12 : const Color(0xFFE5E7EB);
     final disabledFg = isDark ? Colors.white38 : const Color(0xFF6B7280);
     final canGoNext = _canProceed(controller);
+    final isFollowUpStep =
+        widget.flow != VisitDocumentationFlow.full && _currentStep == 3;
+    final isShortStep2 =
+        widget.flow != VisitDocumentationFlow.full && _currentStep == 2;
+    final primaryLabel = isFollowUpStep
+        ? 'schedule_followup_btn'.tr
+        : isShortStep2
+            ? 'set_next_followup_btn'.tr
+            : 'next_step_btn'.tr;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: ElevatedButton.icon(
-                    onPressed: _contactManagement,
-                    icon: Icon(Icons.phone_outlined,
-                        size: 17, color: headlineColor),
-                    label: Text(
-                      'contact_management_btn'.tr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: headlineColor,
+          if (!isFollowUpStep) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: ElevatedButton.icon(
+                      onPressed: _contactManagement,
+                      icon: Icon(Icons.phone_outlined,
+                          size: 17, color: headlineColor),
+                      label: Text(
+                        'contact_management_btn'.tr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: headlineColor,
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: secondaryBg,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: ElevatedButton(
-                    onPressed: () => _showConfidentialReportSheet(controller),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: secondaryBg,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(
-                      'confidential_report_btn'.tr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: headlineColor,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: secondaryBg,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: ElevatedButton(
+                      onPressed: () =>
+                          _showConfidentialReportSheet(controller),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: secondaryBg,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        'confidential_report_btn'.tr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: headlineColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (widget.flow == VisitDocumentationFlow.contractRefused &&
+              _currentStep == 2) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton(
+                onPressed: _submitting
+                    ? null
+                    : () => _finishRefusedWithoutFollowUp(controller),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: headlineColor,
+                  side: BorderSide(
+                    color: isDark ? Colors.white24 : const Color(0xFFD1D5DB),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  'finish_without_followup_btn'.tr,
+                  style: TextStyle(
+                    fontFamily: 'Tajawal',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: headlineColor,
+                  ),
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
+            ),
+            const SizedBox(height: 10),
+          ],
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -1418,14 +2478,21 @@ class _VisitDocumentationStepperScreenState
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Text(
-                'next_step_btn'.tr,
-                style: const TextStyle(
-                  fontFamily: 'Tajawal',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: _submitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.2, color: Colors.white),
+                    )
+                  : Text(
+                      primaryLabel,
+                      style: const TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
             ),
           ),
         ],
