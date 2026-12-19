@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../chat/screens/chat_screen.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import '../widgets/add_store_contact_sheet.dart';
@@ -210,11 +210,8 @@ class _VisitDocumentationStepperScreenState
     }
   }
 
-  Future<void> _contactManagement() async {
-    final uri = Uri.parse('https://wa.me/966500000000');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+  void _contactManagement() {
+    Get.to(() => const ChatScreen());
   }
 
   void _showConfidentialReportSheet(StoreVisitsController controller) {
@@ -323,7 +320,9 @@ class _VisitDocumentationStepperScreenState
       return true; // CR & branches are optional per Ali's approved policy
     }
     if (_currentStep == 3) {
-      if (controller.contactRefused) return true;
+      if (controller.contactRefused) {
+        return controller.contactRefusedNotesController.text.trim().length >= 5;
+      }
       return controller.managerNameController.text.trim().isNotEmpty &&
           controller.phoneController.text.trim().length >= 8;
     }
@@ -336,8 +335,27 @@ class _VisitDocumentationStepperScreenState
       setState(() => _currentStep++);
       controller.registerActivity();
     } else {
-      // Hand off cleanly to remaining visit summary & submission steps (Phase 2B will bring Steps 4-6 inline)
-      Get.to(() => VisitSummaryScreen(visit: widget.visit, isReadOnly: false));
+      final parsedOpenings =
+          int.tryParse(controller.openingsController.text.trim());
+      final updatedVisit = widget.visit.copyWith(
+        openingsCount:
+            (parsedOpenings != null && parsedOpenings > 0) ? parsedOpenings : widget.visit.openingsCount,
+        crNumber: controller.crNumberController.text.trim(),
+        managerName: controller.contactRefused
+            ? ''
+            : controller.managerNameController.text.trim(),
+        phone: controller.contactRefused
+            ? ''
+            : controller.phoneController.text.trim(),
+        insideImagePath:
+            controller.insideImagePath ?? widget.visit.insideImagePath,
+        confidentialNotes: controller.confidentialNotesController.text.trim(),
+      );
+      Get.to(() => VisitSummaryScreen(
+            visit: updatedVisit,
+            isReadOnly: false,
+            preserveControllerState: true,
+          ));
     }
   }
 
@@ -492,10 +510,13 @@ class _VisitDocumentationStepperScreenState
     final dashedFill = isDark ? const Color(0xFF1E2220) : Colors.white;
     final dashedStroke = isDark ? Colors.white24 : const Color(0xFFD9D9D9);
     final photoPath = controller.insideImagePath ?? widget.visit.insideImagePath;
-    final hasPhoto = photoPath != null &&
+    final isNetworkPhoto =
+        photoPath != null && photoPath.trim().startsWith('http');
+    final isLocalPhoto = photoPath != null &&
         photoPath.trim().isNotEmpty &&
-        !photoPath.startsWith('http') &&
+        !isNetworkPhoto &&
         File(photoPath).existsSync();
+    final hasPhoto = isNetworkPhoto || isLocalPhoto;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -536,7 +557,9 @@ class _VisitDocumentationStepperScreenState
                     child: SizedBox(
                       height: 182,
                       width: double.infinity,
-                      child: Image.file(File(photoPath), fit: BoxFit.cover),
+                      child: isNetworkPhoto
+                          ? Image.network(photoPath, fit: BoxFit.cover)
+                          : Image.file(File(photoPath), fit: BoxFit.cover),
                     ),
                   )
                 else
@@ -616,7 +639,7 @@ class _VisitDocumentationStepperScreenState
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 16),
                                     child: Text(
-                                      'inside_store_photo_desc'.tr,
+                                      'inside_store_photo_tap_hint'.tr,
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontFamily: 'Tajawal',
@@ -871,7 +894,9 @@ class _VisitDocumentationStepperScreenState
     Color inputBg,
   ) {
     final branch = controller.visitBranches[index];
-    return Padding(
+    return KeyedSubtree(
+      key: ObjectKey(branch),
+      child: Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -994,6 +1019,7 @@ class _VisitDocumentationStepperScreenState
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1145,6 +1171,46 @@ class _VisitDocumentationStepperScreenState
                     ],
                   ),
                 ),
+                if (controller.contactRefused) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'contact_refused_reason_label'.tr,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFDC2626),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: inputBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: TextField(
+                      controller: controller.contactRefusedNotesController,
+                      maxLines: 2,
+                      onChanged: (_) => controller.registerActivity(),
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 14,
+                        color: headlineColor,
+                      ),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        hintText: 'contact_refused_reason_hint'.tr,
+                        hintStyle: TextStyle(
+                          fontFamily: 'Tajawal',
+                          fontSize: 13,
+                          color: subColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1171,11 +1237,19 @@ class _VisitDocumentationStepperScreenState
                 ),
                 const SizedBox(height: 12),
                 InkWell(
-                  onTap: () => AddStoreContactSheet.show(
-                    context,
-                    storeId: widget.visit.storeId ?? 0,
-                    marketerVisitId: int.tryParse(widget.visit.id),
-                  ),
+                  onTap: () {
+                    final sId = widget.visit.storeId ?? 0;
+                    if (sId <= 0) {
+                      Get.snackbar('', 'store_id_missing_for_contact'.tr,
+                          snackPosition: SnackPosition.BOTTOM);
+                      return;
+                    }
+                    AddStoreContactSheet.show(
+                      context,
+                      storeId: sId,
+                      marketerVisitId: int.tryParse(widget.visit.id),
+                    );
+                  },
                   borderRadius: BorderRadius.circular(99),
                   child: Container(
                     padding: const EdgeInsets.symmetric(

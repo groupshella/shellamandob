@@ -50,7 +50,7 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
   static const List<Map<String, String>> _roles = [
     {'key': 'owner', 'label': 'role_owner'},
     {'key': 'partner', 'label': 'role_partner'},
-    {'key': 'branch_manager', 'label': 'role_branch_manager'},
+    {'key': 'manager', 'label': 'role_branch_manager'},
     {'key': 'cashier', 'label': 'role_cashier'},
     {'key': 'worker', 'label': 'role_worker'},
   ];
@@ -75,24 +75,45 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
       _nameCtrl.text.trim().isNotEmpty &&
       _phoneCtrl.text.trim().length >= 8;
 
+  String _normalizeSaudiPhone(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.startsWith('+966')) {
+      final rest = digits.substring(4).replaceFirst(RegExp(r'^0+'), '');
+      return '+966$rest';
+    }
+    if (digits.startsWith('966')) {
+      final rest = digits.substring(3).replaceFirst(RegExp(r'^0+'), '');
+      return '+966$rest';
+    }
+    if (digits.startsWith('+')) return digits;
+    final clean = digits.replaceFirst(RegExp(r'^0+'), '');
+    return '+966$clean';
+  }
+
   Future<void> _save() async {
     if (!_canSave) return;
     setState(() => _saving = true);
-    final rawPhone = _phoneCtrl.text.trim();
-    final phone = rawPhone.startsWith('+') ? rawPhone : '+966$rawPhone';
-    final controller = Get.find<StoreVisitsController>();
-    await controller.addStoreContact(
-      storeId: widget.storeId,
-      name: _nameCtrl.text.trim(),
-      role: _selectedRole,
-      phone: phone,
-      preferredLanguage: _selectedLang,
-      whatsappConsent: _whatsappConsent,
-      marketerVisitId: widget.marketerVisitId,
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    Navigator.of(context).pop();
+    bool ok = false;
+    try {
+      final phone = _normalizeSaudiPhone(_phoneCtrl.text.trim());
+      final controller = Get.find<StoreVisitsController>();
+      ok = await controller.addStoreContact(
+        storeId: widget.storeId,
+        name: _nameCtrl.text.trim(),
+        role: _selectedRole,
+        phone: phone,
+        preferredLanguage: _selectedLang,
+        whatsappConsent: _whatsappConsent,
+        marketerVisitId: widget.marketerVisitId,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+    if (ok && mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override

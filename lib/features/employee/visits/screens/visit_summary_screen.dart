@@ -21,11 +21,13 @@ import '../../../chat/screens/chat_screen.dart';
 class VisitSummaryScreen extends StatefulWidget {
   final StoreVisitModel visit;
   final bool isReadOnly;
+  final bool preserveControllerState;
 
   const VisitSummaryScreen({
     super.key,
     required this.visit,
     this.isReadOnly = false,
+    this.preserveControllerState = false,
   });
 
   @override
@@ -65,26 +67,28 @@ class _VisitSummaryScreenState extends State<VisitSummaryScreen> {
       if (Get.isRegistered<StoreVisitsController>()) {
         Get.find<StoreVisitsController>().loadNotClosingReasons();
         final controller = Get.find<StoreVisitsController>();
-        controller.storeNameController.text = widget.visit.storeName;
-        controller.managerNameController.text = widget.visit.managerName;
-        controller.phoneController.text = widget.visit.phone;
-        controller.resetContactRefused();
-        controller.openingsController.text =
-            widget.visit.openingsCount.toString();
-        controller.crNumberController.text = widget.visit.crNumber;
-        controller.clearCrVerification();
-        final initialCr = widget.visit.crNumber.replaceAll(RegExp(r'\D'), '');
-        if (initialCr.length == 10) {
-          controller.verifyCommercialRegister(initialCr);
+        if (!widget.preserveControllerState) {
+          controller.storeNameController.text = widget.visit.storeName;
+          controller.managerNameController.text = widget.visit.managerName;
+          controller.phoneController.text = widget.visit.phone;
+          controller.resetContactRefused();
+          controller.openingsController.text =
+              widget.visit.openingsCount.toString();
+          controller.crNumberController.text = widget.visit.crNumber;
+          controller.clearCrVerification();
+          final initialCr = widget.visit.crNumber.replaceAll(RegExp(r'\D'), '');
+          if (initialCr.length == 10) {
+            controller.verifyCommercialRegister(initialCr);
+          }
+          final sId = widget.visit.storeId ?? int.tryParse(widget.visit.id) ?? 0;
+          if (sId > 0) {
+            controller.loadStoreContacts(sId);
+          }
+          controller.commitmentsController.text =
+              widget.visit.nextFollowUpCommitments ?? '';
+          controller.confidentialNotesController.text =
+              widget.visit.confidentialNotes ?? '';
         }
-        final sId = widget.visit.storeId ?? int.tryParse(widget.visit.id) ?? 0;
-        if (sId > 0) {
-          controller.loadStoreContacts(sId);
-        }
-        controller.commitmentsController.text =
-            widget.visit.nextFollowUpCommitments ?? '';
-        controller.confidentialNotesController.text =
-            widget.visit.confidentialNotes ?? '';
         controller.setPipelineStep(widget.visit.pipelineStep);
         if (widget.visit.interestStatus != null &&
             widget.visit.interestStatus!.isNotEmpty) {
