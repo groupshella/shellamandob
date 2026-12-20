@@ -116,17 +116,6 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
             scrolledUnderElevation: 0,
             centerTitle: true,
             actions: [
-              GetBuilder<StoreVisitsController>(
-                builder: (c) => IconButton(
-                  tooltip: 'draft_visits_title'.tr,
-                  onPressed: () => Get.to(() => const VisitDraftsScreen()),
-                  icon: Badge(
-                    isLabelVisible: c.draftVisits.isNotEmpty,
-                    label: Text('${c.draftVisits.length}'),
-                    child: const Icon(Icons.edit_note_rounded, color: _primaryGreen),
-                  ),
-                ),
-              ),
               IconButton(
                 tooltip: 'stores_list_title'.tr,
                 onPressed: () => Get.to(() => const ZoneStoresDemandScreen()),
