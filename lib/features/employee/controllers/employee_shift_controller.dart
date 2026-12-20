@@ -36,6 +36,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
   Timer? _tickerTimer;
   Timer? _pollingTimer;
   Timer? _locationPingTimer;
+  bool _isSendingLocationPing = false;
 
   MarketerShiftService get _service {
     if (Get.isRegistered<MarketerShiftService>()) {
@@ -130,6 +131,8 @@ class EmployeeShiftController extends GetxController implements GetxService {
   /// Live location tracking (G08): high-accuracy 20s sampling with persistent
   /// local offline queue, accuracy validation, and chronological flush.
   Future<void> _sendLocationPingOnce() async {
+    if (_isSendingLocationPing) return;
+    _isSendingLocationPing = true;
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -163,20 +166,25 @@ class EmployeeShiftController extends GetxController implements GetxService {
         heading: pos.heading,
         recordedAt: pos.timestamp,
       );
-      await queue.flush((ping) async {
-        final res = await _service.pingLocation(
-          lat: (ping['lat'] as num).toDouble(),
-          lng: (ping['lng'] as num).toDouble(),
-          accuracy: (ping['accuracy'] as num?)?.toDouble(),
-          speed: (ping['speed'] as num?)?.toDouble(),
-          heading: (ping['heading'] as num?)?.toDouble(),
-          recordedAt: ping['recorded_at']?.toString(),
-          pingId: ping['ping_id']?.toString(),
-        );
-        return res.statusCode == 200 || res.statusCode == 201;
-      });
+      await queue.flush(
+        (ping) async {
+          final res = await _service.pingLocation(
+            lat: (ping['lat'] as num).toDouble(),
+            lng: (ping['lng'] as num).toDouble(),
+            accuracy: (ping['accuracy'] as num?)?.toDouble(),
+            speed: (ping['speed'] as num?)?.toDouble(),
+            heading: (ping['heading'] as num?)?.toDouble(),
+            recordedAt: ping['recorded_at']?.toString(),
+            pingId: ping['ping_id']?.toString(),
+          );
+          return res.statusCode == 200 || res.statusCode == 201;
+        },
+        maxPerBatch: 3,
+      );
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] location ping error: $e');
+    } finally {
+      _isSendingLocationPing = false;
     }
   }
 
