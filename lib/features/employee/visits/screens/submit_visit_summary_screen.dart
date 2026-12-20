@@ -141,14 +141,26 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
     }
   }
 
+  String _localizedRoleLabel(String? rawRole) {
+    final clean = (rawRole ?? '').trim().toLowerCase();
+    if (clean.isEmpty) return 'store_owner_role'.tr;
+    final key = clean == 'manager' ? 'role_branch_manager' : 'role_$clean';
+    final translated = key.tr;
+    return translated == key ? rawRole!.trim() : translated;
+  }
+
   Future<void> _submitToSupervisor() async {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
 
     try {
+      bool ok = true;
       if (Get.isRegistered<StoreVisitsController>()) {
         final ctrl = Get.find<StoreVisitsController>();
-        await ctrl.submitAndFinishVisit(targetVisit: widget.visit);
+        ok = await ctrl.submitAndFinishVisit(targetVisit: widget.visit);
+        if (!ok) {
+          return;
+        }
         await ctrl.loadVisits();
       }
       if (Get.isRegistered<EmployeeShiftController>()) {
@@ -523,9 +535,10 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: _buildBadgeRow(
                             label: 'store_role_label'.tr,
-                            value: primaryContact?.role ??
-                                widget.visit.interviewedPersonRole ??
-                                'store_owner_role'.tr,
+                            value: _localizedRoleLabel(
+                              primaryContact?.role ??
+                                  widget.visit.interviewedPersonRole,
+                            ),
                             subText: subText,
                             bg: isDark
                                 ? const Color(0xFF132D1B)
