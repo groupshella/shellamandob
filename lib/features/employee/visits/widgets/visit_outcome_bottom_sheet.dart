@@ -81,7 +81,7 @@ class VisitOutcomeBottomSheet extends StatefulWidget {
 
 class _VisitOutcomeBottomSheetState extends State<VisitOutcomeBottomSheet> {
   static const Color _primaryGreen = Color(0xFF30913F);
-  int _selectedIndex = 0;
+  int? _selectedIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -199,19 +199,33 @@ class _VisitOutcomeBottomSheetState extends State<VisitOutcomeBottomSheet> {
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: () => widget.onConfirm(VisitOutcomeBottomSheet.options[_selectedIndex]),
+                  onPressed: _selectedIndex == null
+                      ? null
+                      : () => widget.onConfirm(
+                            VisitOutcomeBottomSheet.options[_selectedIndex!],
+                          ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _primaryGreen,
+                    disabledBackgroundColor:
+                        isDark ? const Color(0xFF2B3240) : const Color(0xFFE5E7EB),
+                    disabledForegroundColor:
+                        isDark ? const Color(0xFF6B7280) : const Color(0xFF4B5563),
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: Text(
                     'continue_btn'.tr,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Tajawal',
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: _selectedIndex == null
+                          ? (isDark
+                              ? const Color(0xFF9CA3AF)
+                              : const Color(0xFF4B5563))
+                          : Colors.white,
                     ),
                   ),
                 ),

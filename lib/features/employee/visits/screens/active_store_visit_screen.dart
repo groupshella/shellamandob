@@ -13,7 +13,7 @@ import '../widgets/visit_outcome_bottom_sheet.dart';
 import '../../screens/employee_main_screen.dart';
 // import '../widgets/preliminary_store_onboarding_card.dart';
 
-class ActiveStoreVisitScreen extends StatelessWidget {
+class ActiveStoreVisitScreen extends StatefulWidget {
   final StoreVisitModel visit;
 
   const ActiveStoreVisitScreen({
@@ -21,7 +21,16 @@ class ActiveStoreVisitScreen extends StatelessWidget {
     required this.visit,
   });
 
+  @override
+  State<ActiveStoreVisitScreen> createState() => _ActiveStoreVisitScreenState();
+}
+
+class _ActiveStoreVisitScreenState extends State<ActiveStoreVisitScreen> {
   static const Color _primaryGreen = Color(0xFF30913F);
+  bool _isNearLimitDismissed = false;
+  bool _isTimeoutSheetOpen = false;
+
+  StoreVisitModel get visit => widget.visit;
 
   static String _tr(String key, String fallback) {
     final res = key.tr;
@@ -64,7 +73,8 @@ class ActiveStoreVisitScreen extends StatelessWidget {
         return GetBuilder<StoreVisitsController>(
           builder: (controller) {
             controller.onActiveVisitTimedOut = () {
-              if (!context.mounted) return;
+              if (!context.mounted || _isTimeoutSheetOpen) return;
+              _isTimeoutSheetOpen = true;
               showModalBottomSheet<void>(
                 context: context,
                 isDismissible: false,
@@ -175,7 +185,9 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-              );
+              ).whenComplete(() {
+                _isTimeoutSheetOpen = false;
+              });
             };
             final currentVisit = controller.activeVisit ?? visit;
             final startedTimeText =
@@ -657,7 +669,7 @@ class ActiveStoreVisitScreen extends StatelessWidget {
           ),
 
           // 3-Minute Near-Limit Amber Warning Banner (Figma 10312:58484)
-          if (controller.isNearVisitLimit) ...[
+          if (controller.isNearVisitLimit && !_isNearLimitDismissed) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -700,6 +712,19 @@ class ActiveStoreVisitScreen extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    onTap: () => setState(() => _isNearLimitDismissed = true),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                      ),
                     ),
                   ),
                 ],
@@ -782,7 +807,9 @@ class ActiveStoreVisitScreen extends StatelessWidget {
               },
               style: OutlinedButton.styleFrom(
                 backgroundColor: isDark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
-                side: BorderSide(color: isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB)),
+                side: isDark
+                    ? const BorderSide(color: Color(0xFF374151))
+                    : BorderSide.none,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
