@@ -2472,8 +2472,17 @@ class _VisitDocumentationStepperScreenState
     final dateLabel = _followUpDate != null
         ? DateFormat('d/M/yyyy', locale).format(_followUpDate!)
         : 'dd / mm / yyyy';
-    final timeLabel =
-        _followUpTime != null ? _followUpTime!.format(context) : '-- : --';
+    final String timeLabel;
+    if (_followUpTime != null) {
+      final period =
+          _followUpTime!.period == DayPeriod.am ? 'am_period'.tr : 'pm_period'.tr;
+      final hour12 =
+          _followUpTime!.hourOfPeriod == 0 ? 12 : _followUpTime!.hourOfPeriod;
+      final minStr = _followUpTime!.minute.toString().padLeft(2, '0');
+      timeLabel = '$hour12:$minStr $period';
+    } else {
+      timeLabel = '-- : --';
+    }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
