@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
@@ -138,11 +139,12 @@ class StoreVisitsController extends GetxController {
         ),
       );
 
-      // Reject zero coordinates, poor accuracy (> 100m), or stale fixes (> 60s)
+      // Reject zero coordinates or poor accuracy (> 100m); allow stationary in-store fix age up to 15 min
+      // (and in debug/emulator builds do not drop mock virtual-GPS fixes with static boot timestamps).
       final isZero = pos.latitude == 0.0 && pos.longitude == 0.0;
       final isInaccurate = pos.accuracy > 100.0;
       final ageSeconds = DateTime.now().difference(pos.timestamp).inSeconds.abs();
-      final isStale = ageSeconds > 60;
+      final isStale = !kDebugMode && ageSeconds > 900;
 
       if (isZero || isInaccurate || isStale) {
         return null;
@@ -1867,6 +1869,9 @@ class StoreVisitsController extends GetxController {
 
         final Map<String, dynamic> payload = {
           if (closePos != null) ...{
+            'latitude': closePos.latitude,
+            'longitude': closePos.longitude,
+            'location_accuracy': closePos.accuracy,
             'lat': closePos.latitude,
             'lng': closePos.longitude,
             'close_latitude': closePos.latitude,

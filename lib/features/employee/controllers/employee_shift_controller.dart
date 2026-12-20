@@ -382,6 +382,10 @@ class EmployeeShiftController extends GetxController implements GetxService {
       }
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] loadCurrentShift error: $e');
+      // Keep polling alive if initial shift truth failed while offline so Home auto-recovers on reconnect
+      if (!_hasServerShiftTruth) {
+        _startPolling();
+      }
     } finally {
       if (!hasLoadedOnce) {
         hasLoadedOnce = true;
