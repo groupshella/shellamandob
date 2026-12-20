@@ -302,22 +302,29 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<ThemeController>(
-      builder: (themeCtrl) {
-        final isDark = themeCtrl.darkTheme;
-        switch (_currentStage) {
-          case ContractFlowStage.review:
-            return _buildReviewContractScreen(isDark);
-          case ContractFlowStage.nafathCode:
-            return _buildNafathCodeScreen(isDark);
-          case ContractFlowStage.waiting:
-            return _buildWaitingScreen(isDark);
-          case ContractFlowStage.success:
-            return _buildSuccessScreen(isDark);
-          case ContractFlowStage.failed:
-            return _buildFailedScreen(isDark);
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && _currentStage != ContractFlowStage.success) {
+          _persistNafathState(active: false);
         }
       },
+      child: GetBuilder<ThemeController>(
+        builder: (themeCtrl) {
+          final isDark = themeCtrl.darkTheme;
+          switch (_currentStage) {
+            case ContractFlowStage.review:
+              return _buildReviewContractScreen(isDark);
+            case ContractFlowStage.nafathCode:
+              return _buildNafathCodeScreen(isDark);
+            case ContractFlowStage.waiting:
+              return _buildWaitingScreen(isDark);
+            case ContractFlowStage.success:
+              return _buildSuccessScreen(isDark);
+            case ContractFlowStage.failed:
+              return _buildFailedScreen(isDark);
+          }
+        },
+      ),
     );
   }
 
@@ -709,6 +716,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
             setState(() {
               _currentStage = ContractFlowStage.review;
             });
+            _persistNafathState(active: true);
           },
         ),
         title: Text(
@@ -820,6 +828,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
                   setState(() {
                     _currentStage = ContractFlowStage.review;
                   });
+                  _persistNafathState(active: true);
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primaryGreen,
@@ -907,6 +916,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
               setState(() {
                 _currentStage = ContractFlowStage.nafathCode;
               });
+              _persistNafathState(active: true);
             }),
             Expanded(
               child: Padding(
@@ -943,6 +953,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
                           setState(() {
                             _currentStage = ContractFlowStage.review;
                           });
+                          _persistNafathState(active: true);
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryGreen,
@@ -1226,6 +1237,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
               setState(() {
                 _currentStage = ContractFlowStage.nafathCode;
               });
+              _persistNafathState(active: true);
             }),
             Expanded(
               child: Padding(
@@ -1258,10 +1270,11 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
                       child: ElevatedButton(
                         onPressed: () {
                           _generateRandomNafathCode();
-                          _initiateNafathRequest();
                           setState(() {
                             _currentStage = ContractFlowStage.nafathCode;
                           });
+                          _persistNafathState(active: true);
+                          _initiateNafathRequest();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryGreen,

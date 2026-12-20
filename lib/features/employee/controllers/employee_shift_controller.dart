@@ -28,6 +28,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
   int? currentZoneId;
   bool isLoading = false;
   bool hasLoadedOnce = false;
+  bool _hasServerShiftTruth = false;
 
   Map<String, dynamic>? shiftAlertsData;
   bool isAlertsLoading = false;
@@ -64,8 +65,8 @@ class EmployeeShiftController extends GetxController implements GetxService {
       if (raw == null || raw.isEmpty) return;
       final map = jsonDecode(raw);
       if (map is! Map) return;
-      // Only restore if shift has not already been loaded from server
-      if (hasLoadedOnce) return;
+      // Only restore if shift has not already been loaded from live server truth
+      if (_hasServerShiftTruth) return;
       final cachedDate = map['date']?.toString() ?? '';
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       if (cachedDate != today) return;
@@ -191,6 +192,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
     try {
       final res = await _service.getCurrentShift();
       if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
+        _hasServerShiftTruth = true;
         final data = res.body['data'];
 
         // Handle nested shift object or root data

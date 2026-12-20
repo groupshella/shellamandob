@@ -1842,26 +1842,13 @@ class StoreVisitsController extends GetxController {
       completedAt: DateTime.now(),
     );
 
-    // Update in all visits list immediately
-    final index = _allVisits.indexWhere((v) => v.id == updated.id);
-    if (index != -1) {
-      _allVisits[index] = updated;
-    } else {
-      _allVisits.add(updated);
-    }
-
     final finishedVisitId = updated.id;
     final frontPath = updated.frontImagePath?.trim() ?? '';
     final insidePath = updated.insideImagePath?.trim() ?? '';
-    _visitTimer?.cancel();
-    _activeVisit = null;
-    update();
 
-    // Capture refusal flag before resetting for next visit
+    // Capture refusal flag WITHOUT mutating active state yet (so HTTP 422 preserves full state for retry)
     final bool wasContactRefused = _contactRefused;
     final String capturedRefusalNotes = contactRefusedNotesController.text.trim();
-    resetContactRefused();
-    removeDraftById(updated.id);
 
     // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
     final Position? closePos = await acquireFreshCloseVisitLocation();
@@ -2025,9 +2012,20 @@ class StoreVisitsController extends GetxController {
       showCustomSnackBar('تم حفظ الزيارة محلياً بنجاح، وستتم مزامنتها تلقائياً فور عودة الاتصال', isError: false, showDuration: 4);
     }
 
-    // Clear saved active session draft & stop auto-save timer
+    // Finalize local active visit state ONLY after 200/201 server close OR offline queue succeeded
+    final index = _allVisits.indexWhere((v) => v.id == updated.id);
+    if (index != -1) {
+      _allVisits[index] = updated;
+    } else {
+      _allVisits.add(updated);
+    }
+    _visitTimer?.cancel();
+    _activeVisit = null;
+    resetContactRefused();
+    removeDraftById(updated.id);
     stopDraftAutoSave();
     await clearSavedVisitSession();
+    update();
 
     // Update main shift metrics for both completed and documented effort (follow_up) visits
     // and refresh real dashboard counts from server immediately (Damascus Item #5)
