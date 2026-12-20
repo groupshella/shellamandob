@@ -307,7 +307,7 @@ class StoreVisitModel {
       phone: json['phone']?.toString() ?? '',
       storeId: json['store_id'] != null
           ? int.tryParse(json['store_id'].toString())
-          : int.tryParse(json['id']?.toString() ?? ''),
+          : null,
       interestStatus: json['interest_status']?.toString() ?? 'مهتم جدًا',
       openingsCount: int.tryParse('${json['openings_count']}') ?? 1,
       crNumber: json['cr_number']?.toString() ?? '',
