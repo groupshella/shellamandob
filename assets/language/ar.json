@@ -4713,8 +4713,8 @@
   "review_status_approved_msg": "تمت الموافقة على الطلب، يمكنك الآن اعتماد المتجر وبدء الزيارة",
   "review_status_rejected_msg": "تم رفض الطلب — المتجر مرتبط بأخصائي آخر",
   "review_status_pending_msg": "الطلب لا يزال قيد مراجعة المشرف",
-  "completed_visits_title": "زيارات المكتملة",
-  "completed_visits_today_title": "زيارات المكتملة اليوم",
+  "completed_visits_title": "الزيارات المكتملة",
+  "completed_visits_today_title": "الزيارات المكتملة اليوم",
   "completed_visits_count_label": "عدد الزيارات المكتملة : @count زيارة",
   "no_completed_visits_today": "لا توجد زيارات مكتملة اليوم حتى الآن"
 }
