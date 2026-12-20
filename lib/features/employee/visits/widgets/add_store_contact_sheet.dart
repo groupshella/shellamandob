@@ -78,7 +78,24 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
       _phoneCtrl.text.trim().length >= 8;
 
   String _normalizeSaudiPhone(String raw) {
-    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    final normalized = StringBuffer();
+    for (final rune in raw.runes) {
+      final ch = String.fromCharCode(rune);
+      final arIdx = arabic.indexOf(ch);
+      if (arIdx >= 0) {
+        normalized.write(arIdx);
+      } else {
+        final faIdx = persian.indexOf(ch);
+        if (faIdx >= 0) {
+          normalized.write(faIdx);
+        } else {
+          normalized.write(ch);
+        }
+      }
+    }
+    final digits = normalized.toString().replaceAll(RegExp(r'[^\d+]'), '');
     if (digits.startsWith('+966')) {
       final rest = digits.substring(4).replaceFirst(RegExp(r'^0+'), '');
       return '+966$rest';

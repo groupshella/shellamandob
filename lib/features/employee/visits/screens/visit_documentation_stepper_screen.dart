@@ -77,10 +77,13 @@ class _VisitDocumentationStepperScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final controller = Get.find<StoreVisitsController>();
-    if (widget.visit.storeId != null && widget.visit.storeId! > 0) {
-      controller.loadStoreContacts(widget.visit.storeId!);
-    }
-    _restoreSavedSessionIfMatching(controller);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.visit.storeId != null && widget.visit.storeId! > 0) {
+        controller.loadStoreContacts(widget.visit.storeId!);
+      }
+      _restoreSavedSessionIfMatching(controller);
+    });
     controller.startDraftAutoSave(
       stepProvider: () => _currentStep,
       flowProvider: () => widget.flow.name,
@@ -1146,8 +1149,31 @@ class _VisitDocumentationStepperScreenState
                                 keyboardType: TextInputType.number,
                                 maxLength: 10,
                                 inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(10),
+                                  TextInputFormatter.withFunction((oldValue, newValue) {
+                                    const arabic = '٠١٢٣٤٥٦٧٨٩';
+                                    const persian = '۰۱۲۳۴۵۶۷۸۹';
+                                    final buf = StringBuffer();
+                                    for (final rune in newValue.text.runes) {
+                                      final ch = String.fromCharCode(rune);
+                                      final arIdx = arabic.indexOf(ch);
+                                      if (arIdx >= 0) {
+                                        buf.write(arIdx);
+                                      } else {
+                                        final faIdx = persian.indexOf(ch);
+                                        if (faIdx >= 0) {
+                                          buf.write(faIdx);
+                                        } else if (rune >= 48 && rune <= 57) {
+                                          buf.write(ch);
+                                        }
+                                      }
+                                    }
+                                    final clean = buf.toString();
+                                    final clipped = clean.length > 10 ? clean.substring(0, 10) : clean;
+                                    return TextEditingValue(
+                                      text: clipped,
+                                      selection: TextSelection.collapsed(offset: clipped.length),
+                                    );
+                                  }),
                                 ],
                                 onChanged: (_) {
                                   controller.registerActivity();
