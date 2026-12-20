@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
@@ -156,8 +155,9 @@ class VisitDraftsScreen extends StatelessWidget {
                             separatorBuilder: (_, __) => const SizedBox(height: 12),
                             itemBuilder: (_, index) {
                               final StoreVisitModel draft = drafts[index];
-                              final timeText = draft.startedAt != null
-                                  ? DateFormat('hh:mm a', Get.locale?.languageCode ?? 'ar').format(draft.startedAt!)
+                              final dt = draft.startedAt;
+                              final timeText = dt != null
+                                  ? '${dt.hour % 12 == 0 ? 12 : dt.hour % 12}:${dt.minute.toString().padLeft(2, '0')} ${dt.hour < 12 ? 'am_period'.tr : 'pm_period'.tr}'
                                   : '--:--';
 
                               return Container(
@@ -230,6 +230,13 @@ class VisitDraftsScreen extends StatelessWidget {
                                         const SizedBox(width: 4),
                                         Text(
                                           timeText,
+                                          style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subTextColor),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Icon(Icons.location_on_outlined, size: 14, color: subTextColor),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${draft.distanceKm.toStringAsFixed(1)} ${'distance_km'.tr}',
                                           style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subTextColor),
                                         ),
                                       ],

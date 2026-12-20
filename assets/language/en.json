@@ -4712,5 +4712,9 @@
   "check_review_status_btn": "Refresh review status",
   "review_status_approved_msg": "Review approved. You can now confirm the store and start the visit.",
   "review_status_rejected_msg": "Review rejected — store is linked to another specialist.",
-  "review_status_pending_msg": "Review is still pending supervisor decision."
+  "review_status_pending_msg": "Review is still pending supervisor decision.",
+  "completed_visits_title": "Completed Visits",
+  "completed_visits_today_title": "Today's Completed Visits",
+  "completed_visits_count_label": "Completed visits count: @count",
+  "no_completed_visits_today": "No completed visits today yet"
 }
