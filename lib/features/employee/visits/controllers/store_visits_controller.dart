@@ -1270,18 +1270,32 @@ class StoreVisitsController extends GetxController {
       final now = DateTime.now();
       final startedAt = visit.startedAt ?? now;
 
+      if (_cachedActiveSession?['visit_id']?.toString() != visit.id) {
+        await clearSavedVisitSession();
+      }
+
       _activeVisit = visit.copyWith(
         visitStatus: StoreVisitStatus.inProgress,
         startedAt: startedAt,
       );
 
-      // Populate controllers safely
+      // Populate controllers safely and clear any stale fields from previous visits
       storeNameController.text = visit.storeName;
       managerNameController.text = visit.managerName;
       phoneController.text = visit.phone;
       resetContactRefused();
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
+      decisionMakerNameController.text = visit.decisionMakerName ?? '';
+      decisionMakerPhoneController.text = visit.decisionMakerPhone ?? '';
+      _selectedDecisionMakerBestTime = visit.decisionMakerBestTime;
+      _selectedInterviewedPersonRole = visit.interviewedPersonRole;
+      _selectedFollowUpDate = visit.nextFollowUpDate;
+      _selectedFollowUpTime = null;
+      commitmentsController.text = visit.nextFollowUpCommitments ?? '';
+      confidentialNotesController.clear();
+      exclusiveCompetitorAppController.clear();
+      _exclusiveContractEndsAt = null;
       _selectedPipelineStep = visit.pipelineStep;
       _frontImagePath = visit.frontImagePath;
       _insideImagePath = visit.insideImagePath;
