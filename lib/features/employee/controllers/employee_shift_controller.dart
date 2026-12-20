@@ -192,6 +192,8 @@ class EmployeeShiftController extends GetxController implements GetxService {
     try {
       final res = await _service.getCurrentShift();
       if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
+        final bool wasFirstServerTruth = !_hasServerShiftTruth;
+        final ShiftStatus prevStatus = _shiftModel.status;
         _hasServerShiftTruth = true;
         final data = res.body['data'];
 
@@ -378,15 +380,17 @@ class EmployeeShiftController extends GetxController implements GetxService {
         }
         _persistShiftForOfflineBoot();
 
-        if (notify) update();
+        if (notify || wasFirstServerTruth || prevStatus != mappedStatus) {
+          update();
+        }
       }
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] loadCurrentShift error: $e');
-      // Keep polling alive if initial shift truth failed while offline so Home auto-recovers on reconnect
+    } finally {
+      // ApiClient returns statusCode=1 without throwing when offline; keep polling alive until server truth arrives
       if (!_hasServerShiftTruth) {
         _startPolling();
       }
-    } finally {
       if (!hasLoadedOnce) {
         hasLoadedOnce = true;
         if (notify) update();
@@ -396,7 +400,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
 
   /// Polling server every 12 seconds as specified in API contract (Page 2)
   void _startPolling() {
-    _pollingTimer?.cancel();
+    if (_pollingTimer?.isActive == true) return;
     _pollingTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       loadCurrentShift(notify: false);
     });
