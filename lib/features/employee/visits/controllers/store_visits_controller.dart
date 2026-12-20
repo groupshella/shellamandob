@@ -1757,7 +1757,7 @@ class StoreVisitsController extends GetxController {
         (_selectedPipelineStep == StorePipelineStep.gracePeriod ||
             _selectedPipelineStep == StorePipelineStep.negotiating ||
             _selectedPipelineStep == StorePipelineStep.interested ||
-            _selectedFollowUpDate != null);
+            (_selectedFollowUpDate ?? baseVisit.nextFollowUpDate) != null);
 
     // Outcome logic: qualified if contract signed and nafath verified, or minimum conditions met
     final bool isQualified = isContractOfficiallyCompleted ||

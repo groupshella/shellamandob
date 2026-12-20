@@ -601,6 +601,8 @@ class _VisitDocumentationStepperScreenState
         _followUpTime!.hour,
         _followUpTime!.minute,
       );
+      controller.setFollowUpDate(scheduled);
+      controller.setFollowUpTime(_followUpTime!);
       final updated = _buildUpdatedVisit(
         controller,
         statusOverride: StoreVisitStatus.followUp,
