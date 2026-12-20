@@ -778,6 +778,7 @@ class StoreVisitsController extends GetxController {
   void onInit() {
     super.onInit();
     loadTodayDraftsFromStorage();
+    restoreOfflineOrSavedActiveVisit();
     loadVisits();
     loadRewardSettings();
     loadMerchantPromos();
@@ -786,20 +787,56 @@ class StoreVisitsController extends GetxController {
   // Item #2: Active visit session persistence + 15-second server draft auto-save
   static const String _activeSessionKey = 'shella_active_visit_session_v1';
   Timer? _draftAutoSaveTimer;
+  Map<String, dynamic>? _cachedActiveSession;
+  Map<String, dynamic>? get cachedActiveSession => _cachedActiveSession;
+  bool hasActiveStepperSession = false;
+  int savedStepperStep = 1;
+  String savedStepperFlow = 'full';
+  Map<String, dynamic>? savedNafathSession;
   int? _lastOwnershipReviewId;
   int? get lastOwnershipReviewId => _lastOwnershipReviewId;
   Map<String, dynamic>? lastOwnershipReviewStatus;
 
-  Future<void> saveActiveVisitDraft({int? currentStep, String? flowName}) async {
-    final visit = _activeVisit;
+  Future<void> saveActiveVisitDraft({
+    StoreVisitModel? targetVisit,
+    int? currentStep,
+    String? flowName,
+    bool? inStepper,
+    DateTime? followUpDate,
+    TimeOfDay? followUpTime,
+    Map<String, dynamic>? nafathState,
+    bool syncServer = true,
+  }) async {
+    final visit = targetVisit ?? _activeVisit;
     if (visit == null) return;
+    _activeVisit ??= visit.copyWith(visitStatus: StoreVisitStatus.inProgress);
+
+    if (inStepper != null) {
+      hasActiveStepperSession = inStepper;
+    }
+    if (currentStep != null && currentStep >= 1) {
+      savedStepperStep = currentStep;
+    }
+    if (flowName != null && flowName.isNotEmpty) {
+      savedStepperFlow = flowName;
+    }
+    if (nafathState != null) {
+      savedNafathSession = nafathState;
+    }
+
+    final effectiveFollowUpDate = followUpDate ?? _selectedFollowUpDate;
+    final effectiveFollowUpTime = followUpTime ?? _selectedFollowUpTime;
 
     final Map<String, dynamic> localPayload = {
       'visit_id': visit.id,
       'store_id': visit.storeId,
       'store_name': visit.storeName,
-      'current_step': currentStep ?? 1,
-      'flow': flowName ?? 'full',
+      'visit_json': (_activeVisit ?? visit)
+          .copyWith(visitStatus: StoreVisitStatus.inProgress)
+          .toJson(),
+      'in_stepper': hasActiveStepperSession,
+      'current_step': savedStepperStep,
+      'flow': savedStepperFlow,
       'front_photo_path': _frontImagePath ?? visit.frontImagePath ?? '',
       'inside_photo_path': _insideImagePath ?? visit.insideImagePath ?? '',
       'manager_name': managerNameController.text.trim(),
@@ -817,9 +854,19 @@ class StoreVisitsController extends GetxController {
       'interest_status': _selectedInterestStatus,
       'pipeline_step': _selectedPipelineStep.name,
       'contact_refused': _contactRefused ? '1' : '0',
+      'contact_refused_notes': contactRefusedNotesController.text.trim(),
       'openings_count': openingsController.text.trim(),
+      if (effectiveFollowUpDate != null)
+        'follow_up_date': DateFormat('yyyy-MM-dd').format(effectiveFollowUpDate),
+      if (effectiveFollowUpTime != null) ...{
+        'follow_up_hour': effectiveFollowUpTime.hour,
+        'follow_up_minute': effectiveFollowUpTime.minute,
+      },
+      if (savedNafathSession != null) 'nafath_state': savedNafathSession,
       'saved_at': DateTime.now().toIso8601String(),
     };
+
+    _cachedActiveSession = localPayload;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -828,32 +875,39 @@ class StoreVisitsController extends GetxController {
       debugPrint('⚠️ [StoreVisitsController] local draft save failed: $e');
     }
 
+    if (!syncServer) return;
+
     try {
       if (Get.isRegistered<ApiClient>() && int.tryParse(visit.id) != null) {
-        await Get.find<ApiClient>().postData(
-          '${AppConstants.marketerVisitsUri}/${visit.id}/draft',
-          {
-            'manager_name': localPayload['manager_name'],
-            'phone': localPayload['phone'],
-            'cr_number': localPayload['cr_number'],
-            'decision_maker_name': localPayload['decision_maker_name'],
-            'decision_maker_phone': localPayload['decision_maker_phone'],
-            'decision_maker_best_time': localPayload['decision_maker_best_time'],
-            'interviewed_person_role': localPayload['interviewed_person_role'],
-            'confidential_notes': localPayload['confidential_notes'],
-            'obstacles_notes': localPayload['obstacles_notes'],
-            'next_follow_up_commitments': localPayload['next_follow_up_commitments'],
-            'closing_reason': localPayload['closing_reason'],
-            'closing_reason_other_details': localPayload['closing_reason_other_details'],
-            'interest_status': localPayload['interest_status'],
-            'pipeline_step': localPayload['pipeline_step'],
-            'contact_refused': localPayload['contact_refused'],
-            'openings_count': localPayload['openings_count'],
-            'current_step': '${localPayload['current_step']}',
-            'flow': localPayload['flow'],
-          },
-          handleError: false,
-        );
+        await Get.find<ApiClient>()
+            .postData(
+              '${AppConstants.marketerVisitsUri}/${visit.id}/draft',
+              {
+                'manager_name': localPayload['manager_name'],
+                'phone': localPayload['phone'],
+                'cr_number': localPayload['cr_number'],
+                'decision_maker_name': localPayload['decision_maker_name'],
+                'decision_maker_phone': localPayload['decision_maker_phone'],
+                'decision_maker_best_time': localPayload['decision_maker_best_time'],
+                'interviewed_person_role': localPayload['interviewed_person_role'],
+                'confidential_notes': localPayload['confidential_notes'],
+                'obstacles_notes': localPayload['obstacles_notes'],
+                'next_follow_up_commitments': localPayload['next_follow_up_commitments'],
+                'closing_reason': localPayload['closing_reason'],
+                'closing_reason_other_details': localPayload['closing_reason_other_details'],
+                'interest_status': localPayload['interest_status'],
+                'pipeline_step': localPayload['pipeline_step'],
+                'contact_refused': localPayload['contact_refused'],
+                'visit_notes': localPayload['contact_refused_notes'],
+                'openings_count': localPayload['openings_count'],
+                if (localPayload['follow_up_date'] != null)
+                  'next_follow_up_date': localPayload['follow_up_date'],
+                'current_step': '${localPayload['current_step']}',
+                'flow': localPayload['flow'],
+              },
+              handleError: false,
+            )
+            .timeout(const Duration(seconds: 6));
       }
     } catch (e) {
       debugPrint('⚠️ [StoreVisitsController] server draft sync skipped: $e');
@@ -861,15 +915,19 @@ class StoreVisitsController extends GetxController {
   }
 
   void startDraftAutoSave({
+    StoreVisitModel? targetVisit,
     required int Function() stepProvider,
     required String Function() flowProvider,
   }) {
     _draftAutoSaveTimer?.cancel();
     _draftAutoSaveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_activeVisit != null) {
+      final v = targetVisit ?? _activeVisit;
+      if (v != null) {
         saveActiveVisitDraft(
+          targetVisit: v,
           currentStep: stepProvider(),
           flowName: flowProvider(),
+          inStepper: true,
         );
       }
     });
@@ -887,6 +945,7 @@ class StoreVisitsController extends GetxController {
       if (raw == null || raw.trim().isEmpty) return null;
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
+        _cachedActiveSession = decoded;
         return decoded;
       }
     } catch (e) {
@@ -895,39 +954,87 @@ class StoreVisitsController extends GetxController {
     return null;
   }
 
+  /// Restores active visit, elapsed timer, and all saved form/step state immediately
+  /// from SharedPreferences — works 100% offline or during slow network startup.
+  Future<void> restoreOfflineOrSavedActiveVisit() async {
+    final session = await loadSavedVisitSession();
+    if (session == null) return;
+    final rawVisit = session['visit_json'];
+    if (_activeVisit == null && rawVisit is Map) {
+      final restoredVisit = StoreVisitModel.fromJson(
+        Map<String, dynamic>.from(rawVisit),
+      ).copyWith(visitStatus: StoreVisitStatus.inProgress);
+      _activeVisit = restoredVisit;
+      if (!_allVisits.any((v) => v.id == restoredVisit.id)) {
+        _allVisits.insert(0, restoredVisit);
+      }
+      if (restoredVisit.startedAt != null) {
+        final diff = DateTime.now().difference(restoredVisit.startedAt!).inSeconds;
+        _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+      }
+      _startVisitTimer();
+    }
+    restoreSessionFields(session, forceOverwrite: true);
+  }
+
   Future<void> clearSavedVisitSession() async {
+    _cachedActiveSession = null;
+    hasActiveStepperSession = false;
+    savedStepperStep = 1;
+    savedStepperFlow = 'full';
+    savedNafathSession = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_activeSessionKey);
     } catch (_) {}
   }
 
-  void restoreSessionFields(Map<String, dynamic> session) {
+  void restoreSessionFields(Map<String, dynamic> session, {bool forceOverwrite = false}) {
+    _cachedActiveSession = session;
+    if (session.containsKey('in_stepper')) {
+      hasActiveStepperSession = session['in_stepper'] == true;
+    } else if (session['current_step'] != null) {
+      hasActiveStepperSession = true;
+    }
+    final stepVal = int.tryParse('${session['current_step'] ?? ''}');
+    if (stepVal != null && stepVal >= 1 && stepVal <= 5) {
+      savedStepperStep = stepVal;
+    }
+    final flowVal = (session['flow'] ?? '').toString();
+    if (flowVal.isNotEmpty) {
+      savedStepperFlow = flowVal;
+    }
+    if (session['nafath_state'] is Map) {
+      savedNafathSession = Map<String, dynamic>.from(session['nafath_state']);
+    }
+
     final frontPath = (session['front_photo_path'] ?? '').toString();
-    if (frontPath.isNotEmpty && File(frontPath).existsSync()) {
+    if (frontPath.isNotEmpty && (frontPath.startsWith('http') || File(frontPath).existsSync())) {
       _frontImagePath = frontPath;
     }
     final insidePath = (session['inside_photo_path'] ?? '').toString();
-    if (insidePath.isNotEmpty && File(insidePath).existsSync()) {
+    if (insidePath.isNotEmpty && (insidePath.startsWith('http') || File(insidePath).existsSync())) {
       _insideImagePath = insidePath;
     }
-    void setIfNonEmpty(TextEditingController ctrl, String key) {
+    void setField(TextEditingController ctrl, String key) {
       final val = (session[key] ?? '').toString();
-      if (val.isNotEmpty && ctrl.text.trim().isEmpty) {
+      if (val.isNotEmpty && (forceOverwrite || ctrl.text.trim().isEmpty)) {
         ctrl.text = val;
       }
     }
 
-    setIfNonEmpty(managerNameController, 'manager_name');
-    setIfNonEmpty(phoneController, 'phone');
-    setIfNonEmpty(crNumberController, 'cr_number');
-    setIfNonEmpty(decisionMakerNameController, 'decision_maker_name');
-    setIfNonEmpty(decisionMakerPhoneController, 'decision_maker_phone');
-    setIfNonEmpty(confidentialNotesController, 'confidential_notes');
-    setIfNonEmpty(obstaclesController, 'obstacles_notes');
-    setIfNonEmpty(commitmentsController, 'next_follow_up_commitments');
-    setIfNonEmpty(otherReasonController, 'closing_reason_other_details');
-    setIfNonEmpty(openingsController, 'openings_count');
+    setField(managerNameController, 'manager_name');
+    setField(phoneController, 'phone');
+    setField(crNumberController, 'cr_number');
+    setField(decisionMakerNameController, 'decision_maker_name');
+    setField(decisionMakerPhoneController, 'decision_maker_phone');
+    setField(confidentialNotesController, 'confidential_notes');
+    setField(obstaclesController, 'obstacles_notes');
+    setField(commitmentsController, 'next_follow_up_commitments');
+    setField(otherReasonController, 'closing_reason_other_details');
+    setField(openingsController, 'openings_count');
+    setField(contactRefusedNotesController, 'contact_refused_notes');
+    setField(contactRefusedNotesController, 'visit_notes');
 
     final role = (session['interviewed_person_role'] ?? '').toString();
     if (role.isNotEmpty) _selectedInterviewedPersonRole = role;
@@ -937,6 +1044,37 @@ class StoreVisitsController extends GetxController {
     if (reason.isNotEmpty) _selectedClosingReason = reason;
     final interest = (session['interest_status'] ?? '').toString();
     if (interest.isNotEmpty) _selectedInterestStatus = interest;
+
+    final refusedVal = session['contact_refused'];
+    if (refusedVal == '1' || refusedVal == true || refusedVal == 1) {
+      _contactRefused = true;
+    }
+
+    final pipeStr = (session['pipeline_step'] ?? '').toString();
+    if (pipeStr.isNotEmpty) {
+      for (final p in StorePipelineStep.values) {
+        if (p.name == pipeStr) {
+          _selectedPipelineStep = p;
+          if (p == StorePipelineStep.contractSigned || p == StorePipelineStep.negotiating) {
+            _isAutoExtended = true;
+            if (_extensionMinutes == 0) _extensionMinutes = autoExtensionMinutes;
+          }
+          break;
+        }
+      }
+    }
+
+    final followDateStr = (session['follow_up_date'] ?? session['next_follow_up_date'] ?? '').toString();
+    if (followDateStr.isNotEmpty) {
+      final parsedDate = DateTime.tryParse(followDateStr);
+      if (parsedDate != null) _selectedFollowUpDate = parsedDate;
+    }
+    final fHour = int.tryParse('${session['follow_up_hour'] ?? ''}');
+    final fMin = int.tryParse('${session['follow_up_minute'] ?? ''}');
+    if (fHour != null && fMin != null) {
+      _selectedFollowUpTime = TimeOfDay(hour: fHour, minute: fMin);
+    }
+
     update();
   }
 
@@ -994,24 +1132,35 @@ class StoreVisitsController extends GetxController {
               _allVisits.add(StoreVisitModel.fromJson(Map<String, dynamic>.from(item)));
             }
           }
-          // Item #2: Cold-kill recovery after switching to WhatsApp — restore active in-progress visit,
-          // live elapsed timer, and locally saved draft fields automatically.
-          if (_activeVisit == null) {
-            final openVisit = _allVisits.firstWhereOrNull(
-              (v) => v.visitStatus == StoreVisitStatus.inProgress,
+          // Item #2: Cold-kill recovery (online) — sync server open visit with local/server draft
+          final savedSession = await loadSavedVisitSession();
+          final openVisit = _allVisits.firstWhereOrNull(
+            (v) => v.visitStatus == StoreVisitStatus.inProgress,
+          );
+          if (openVisit != null) {
+            _activeVisit = openVisit;
+            if (openVisit.startedAt != null) {
+              final diff = DateTime.now().difference(openVisit.startedAt!).inSeconds;
+              _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+            }
+            _startVisitTimer();
+            if (savedSession != null &&
+                savedSession['visit_id']?.toString() == openVisit.id) {
+              restoreSessionFields(savedSession, forceOverwrite: true);
+            } else if (openVisit.serverDraftPayload != null) {
+              restoreSessionFields(openVisit.serverDraftPayload!, forceOverwrite: true);
+            }
+          } else if (savedSession != null) {
+            final savedId = savedSession['visit_id']?.toString();
+            final closedOnServer = _allVisits.any(
+              (v) =>
+                  v.id == savedId &&
+                  (v.visitStatus == StoreVisitStatus.completed ||
+                      v.visitStatus == StoreVisitStatus.followUp),
             );
-            if (openVisit != null) {
-              _activeVisit = openVisit;
-              if (openVisit.startedAt != null) {
-                final diff = DateTime.now().difference(openVisit.startedAt!).inSeconds;
-                _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
-              }
-              _startVisitTimer();
-              final savedSession = await loadSavedVisitSession();
-              if (savedSession != null &&
-                  savedSession['visit_id']?.toString() == openVisit.id) {
-                restoreSessionFields(savedSession);
-              }
+            if (closedOnServer) {
+              _activeVisit = null;
+              await clearSavedVisitSession();
             }
           }
           debugPrint('✅ [StoreVisitsController] Loaded ${_allVisits.length} visits successfully');
@@ -1023,6 +1172,8 @@ class StoreVisitsController extends GetxController {
     } catch (e) {
       debugPrint('❌ [StoreVisitsController] loadVisits error: $e');
     }
+    // Offline / network timeout fallback: restore saved active visit from SharedPreferences
+    await restoreOfflineOrSavedActiveVisit();
     isLoading = false;
     if (notify) update();
   }
@@ -1301,6 +1452,15 @@ class StoreVisitsController extends GetxController {
     final index = _allVisits.indexWhere((v) => v.id == visit.id);
     if (index != -1) {
       _allVisits[index] = _activeVisit!;
+    }
+
+    // Re-apply locally saved session draft (or server draft_payload) so resumeVisit
+    // NEVER wipes out captured photos, CR, manager details, or current stepper progress!
+    if (_cachedActiveSession != null &&
+        _cachedActiveSession!['visit_id']?.toString() == visit.id) {
+      restoreSessionFields(_cachedActiveSession!, forceOverwrite: true);
+    } else if (visit.serverDraftPayload != null) {
+      restoreSessionFields(visit.serverDraftPayload!, forceOverwrite: true);
     }
 
     _startVisitTimer();
@@ -1786,9 +1946,13 @@ class StoreVisitsController extends GetxController {
               }
             }
           });
-          res = await Get.find<ApiClient>().postMultipartData(uri, fields, multipartFiles);
+          res = await Get.find<ApiClient>()
+              .postMultipartData(uri, fields, multipartFiles)
+              .timeout(const Duration(seconds: 15));
         } else {
-          res = await Get.find<ApiClient>().postData(uri, payload);
+          res = await Get.find<ApiClient>()
+              .postData(uri, payload)
+              .timeout(const Duration(seconds: 15));
         }
 
         if (res.statusCode == 200 || res.statusCode == 201) {
@@ -1797,6 +1961,10 @@ class StoreVisitsController extends GetxController {
             isError: false,
             showDuration: 2,
           );
+        } else if (res.statusCode == null || res.statusCode == 0 || res.statusCode == 1) {
+          // ApiClient returns statusCode 1 (no exception) when offline/connection refused;
+          // throw SocketException so R17 OfflineVisitStorageService queues the visit cleanly!
+          throw const SocketException('Network unreachable while completing visit');
         } else {
           final errorMsg = resolveVisitErrorMessage(res);
           showCustomSnackBar(errorMsg, isError: true, showDuration: 4);

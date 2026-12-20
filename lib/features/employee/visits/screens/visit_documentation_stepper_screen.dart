@@ -16,6 +16,7 @@ import '../widgets/cr_scanner_dialog.dart';
 import '../widgets/merchant_promo_library_bottom_sheet.dart';
 import '../../controllers/employee_shift_controller.dart';
 import '../../screens/employee_main_screen.dart';
+import 'active_store_visit_screen.dart';
 import 'contract_signing_screen.dart';
 import 'follow_up_scheduled_success_screen.dart';
 import 'submit_visit_summary_screen.dart';
@@ -36,12 +37,73 @@ enum VisitDocumentationFlow {
 class VisitDocumentationStepperScreen extends StatefulWidget {
   final StoreVisitModel visit;
   final VisitDocumentationFlow flow;
+  final int? initialStep;
 
   const VisitDocumentationStepperScreen({
     super.key,
     required this.visit,
     this.flow = VisitDocumentationFlow.full,
+    this.initialStep,
   });
+
+  static VisitDocumentationFlow parseFlow(String? raw) {
+    switch (raw) {
+      case 'decisionMakerAbsent':
+        return VisitDocumentationFlow.decisionMakerAbsent;
+      case 'contractRefused':
+        return VisitDocumentationFlow.contractRefused;
+      default:
+        return VisitDocumentationFlow.full;
+    }
+  }
+
+  /// Smart resume entrypoint: jumps straight back to Nafath ContractSigningScreen
+  /// or the exact saved flow & step inside VisitDocumentationStepperScreen after app kill/offline restart,
+  /// or falls back to ActiveStoreVisitScreen if the user has not entered documentation yet.
+  static Future<void> resumeActiveVisit(StoreVisitModel visit, {bool forceStepper = false}) async {
+    if (!Get.isRegistered<StoreVisitsController>()) {
+      Get.to(() => ActiveStoreVisitScreen(visit: visit));
+      return;
+    }
+    final ctrl = Get.find<StoreVisitsController>();
+    final session = ctrl.cachedActiveSession ?? await ctrl.loadSavedVisitSession();
+    ctrl.resumeVisit(visit);
+
+    if (session != null && session['visit_id']?.toString() == visit.id) {
+      final nafath = session['nafath_state'];
+      if (nafath is Map && nafath['active'] == true) {
+        final cr = (session['cr_number'] ?? ctrl.crNumberController.text).toString().trim();
+        final mgr = (session['manager_name'] ?? ctrl.managerNameController.text).toString().trim();
+        final ph = (session['phone'] ?? ctrl.phoneController.text).toString().trim();
+        final hydrated = visit.copyWith(
+          crNumber: cr.isNotEmpty ? cr : visit.crNumber,
+          managerName: mgr.isNotEmpty ? mgr : visit.managerName,
+          phone: ph.isNotEmpty ? ph : visit.phone,
+          pipelineStep: StorePipelineStep.contractSigned,
+        );
+        Get.to(() => ContractSigningScreen(visit: hydrated));
+        return;
+      }
+
+      if (session['in_stepper'] == true || forceStepper) {
+        final flow = parseFlow(session['flow']?.toString());
+        final maxStep = flow == VisitDocumentationFlow.full ? 5 : 3;
+        final savedStep = (int.tryParse('${session['current_step'] ?? 1}') ?? 1).clamp(1, maxStep);
+        Get.to(() => VisitDocumentationStepperScreen(
+              visit: visit,
+              flow: flow,
+              initialStep: savedStep,
+            ));
+        return;
+      }
+    }
+
+    if (forceStepper) {
+      Get.to(() => VisitDocumentationStepperScreen(visit: visit));
+      return;
+    }
+    Get.to(() => ActiveStoreVisitScreen(visit: visit));
+  }
 
   @override
   State<VisitDocumentationStepperScreen> createState() =>
@@ -76,15 +138,28 @@ class _VisitDocumentationStepperScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.initialStep != null && widget.initialStep! >= 1) {
+      _currentStep = widget.initialStep!;
+    }
     final controller = Get.find<StoreVisitsController>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (widget.visit.storeId != null && widget.visit.storeId! > 0) {
         controller.loadStoreContacts(widget.visit.storeId!);
       }
-      _restoreSavedSessionIfMatching(controller);
+      await _restoreSavedSessionIfMatching(controller);
+      if (!mounted) return;
+      await controller.saveActiveVisitDraft(
+        targetVisit: widget.visit,
+        currentStep: _currentStep,
+        flowName: widget.flow.name,
+        inStepper: true,
+        followUpDate: _followUpDate,
+        followUpTime: _followUpTime,
+      );
     });
     controller.startDraftAutoSave(
+      targetVisit: widget.visit,
       stepProvider: () => _currentStep,
       flowProvider: () => widget.flow.name,
     );
@@ -92,29 +167,49 @@ class _VisitDocumentationStepperScreenState
 
   Future<void> _restoreSavedSessionIfMatching(
       StoreVisitsController controller) async {
-    final session = await controller.loadSavedVisitSession();
+    final session = controller.cachedActiveSession ??
+        await controller.loadSavedVisitSession();
     if (session == null) return;
     if (session['visit_id']?.toString() != widget.visit.id) return;
-    controller.restoreSessionFields(session);
+    controller.restoreSessionFields(session, forceOverwrite: true);
+    final savedDate = (session['follow_up_date'] ?? '').toString();
+    if (savedDate.isNotEmpty) {
+      final dt = DateTime.tryParse(savedDate);
+      if (dt != null) _followUpDate = dt;
+    }
+    final fh = int.tryParse('${session['follow_up_hour'] ?? ''}');
+    final fm = int.tryParse('${session['follow_up_minute'] ?? ''}');
+    if (fh != null && fm != null) {
+      _followUpTime = TimeOfDay(hour: fh, minute: fm);
+    }
+    final maxStep = widget.flow == VisitDocumentationFlow.full ? 5 : 3;
     final savedStep = int.tryParse('${session['current_step'] ?? ''}');
     final savedFlow = session['flow']?.toString();
-    if (savedStep != null &&
+    if (widget.initialStep == null &&
+        savedStep != null &&
         savedStep >= 1 &&
-        savedStep <= 5 &&
+        savedStep <= maxStep &&
         savedFlow == widget.flow.name &&
         mounted) {
       setState(() => _currentStep = savedStep);
+    } else if (mounted) {
+      setState(() {});
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       if (Get.isRegistered<StoreVisitsController>()) {
         Get.find<StoreVisitsController>().saveActiveVisitDraft(
+          targetVisit: widget.visit,
           currentStep: _currentStep,
           flowName: widget.flow.name,
+          inStepper: true,
+          followUpDate: _followUpDate,
+          followUpTime: _followUpTime,
         );
       }
     }
@@ -229,14 +324,20 @@ class _VisitDocumentationStepperScreenState
   }
 
   void _confirmInsidePhoto() {
+    final controller = Get.find<StoreVisitsController>();
     if (_pendingPhoto != null) {
-      Get.find<StoreVisitsController>()
-          .setInsideImageFromCamera(_pendingPhoto!.path);
+      controller.setInsideImageFromCamera(_pendingPhoto!.path);
     }
     setState(() {
       _inPhotoReview = false;
       _inCameraMode = false;
     });
+    controller.saveActiveVisitDraft(
+      targetVisit: widget.visit,
+      currentStep: _currentStep,
+      flowName: widget.flow.name,
+      inStepper: true,
+    );
   }
 
   Future<void> _pinBranchLocation(
@@ -564,7 +665,19 @@ class _VisitDocumentationStepperScreenState
       if (_currentStep < 5) {
         setState(() => _currentStep++);
         controller.registerActivity();
+        await controller.saveActiveVisitDraft(
+          targetVisit: widget.visit,
+          currentStep: _currentStep,
+          flowName: widget.flow.name,
+          inStepper: true,
+        );
       } else {
+        await controller.saveActiveVisitDraft(
+          targetVisit: widget.visit,
+          currentStep: _currentStep,
+          flowName: widget.flow.name,
+          inStepper: true,
+        );
         final updatedVisit = _buildUpdatedVisit(controller);
         if (controller.selectedPipelineStep ==
             StorePipelineStep.contractSigned) {
@@ -590,6 +703,14 @@ class _VisitDocumentationStepperScreenState
     if (_currentStep < 3) {
       setState(() => _currentStep++);
       controller.registerActivity();
+      await controller.saveActiveVisitDraft(
+        targetVisit: widget.visit,
+        currentStep: _currentStep,
+        flowName: widget.flow.name,
+        inStepper: true,
+        followUpDate: _followUpDate,
+        followUpTime: _followUpTime,
+      );
     } else {
       await _submitFollowUpAndFinish(controller);
     }
@@ -603,7 +724,25 @@ class _VisitDocumentationStepperScreenState
       setState(() => _inCameraMode = false);
     } else if (_currentStep > 1) {
       setState(() => _currentStep--);
+      if (Get.isRegistered<StoreVisitsController>()) {
+        Get.find<StoreVisitsController>().saveActiveVisitDraft(
+          targetVisit: widget.visit,
+          currentStep: _currentStep,
+          flowName: widget.flow.name,
+          inStepper: true,
+          syncServer: false,
+        );
+      }
     } else {
+      if (Get.isRegistered<StoreVisitsController>()) {
+        Get.find<StoreVisitsController>().saveActiveVisitDraft(
+          targetVisit: widget.visit,
+          currentStep: 1,
+          flowName: widget.flow.name,
+          inStepper: false,
+          syncServer: false,
+        );
+      }
       Get.back();
     }
   }

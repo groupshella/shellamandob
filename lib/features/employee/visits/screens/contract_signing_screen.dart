@@ -10,6 +10,7 @@ import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
+import '../../controllers/employee_shift_controller.dart';
 
 enum ContractFlowStage {
   review,      // Frames 8945:39779 & 8945:40547 (مراجعة العقد)
@@ -45,28 +46,94 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
   Timer? _pollTimer;
   int _waitingSecondsRemaining = 90;
   bool _isCheckingStatus = false;
+  bool _isInitiatingNafath = false;
+  bool _isFinishingContract = false;
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
+    final hour12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minStr = now.minute.toString().padLeft(2, '0');
+    final period = now.hour < 12 ? 'am_period'.tr : 'pm_period'.tr;
     try {
       final lang = Get.locale?.languageCode ?? 'ar';
       _signedDate = DateFormat('d MMMM y', lang).format(now);
-      _signedTime = DateFormat('hh:mm a', lang).format(now);
+      _signedTime = '$hour12:$minStr $period';
     } catch (_) {
       _signedDate = '${now.day}/${now.month}/${now.year}';
-      _signedTime = '${now.hour}:${now.minute.toString().padLeft(2, '0')}';
+      _signedTime = '$hour12:$minStr $period';
     }
     final idPad = widget.visit.id.padLeft(4, '0');
     _contractNumber = '#CTR-${now.year}-$idPad';
     _generateRandomNafathCode();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (Get.isRegistered<StoreVisitsController>()) {
-        Get.find<StoreVisitsController>().loadContractTemplateClauses();
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !Get.isRegistered<StoreVisitsController>()) return;
+      final ctrl = Get.find<StoreVisitsController>();
+      ctrl.loadContractTemplateClauses();
+      await _restoreNafathSessionIfAny(ctrl);
     });
+  }
+
+  void _persistNafathState({bool active = true}) {
+    if (!Get.isRegistered<StoreVisitsController>()) return;
+    Get.find<StoreVisitsController>().saveActiveVisitDraft(
+      targetVisit: widget.visit,
+      inStepper: true,
+      nafathState: {
+        'active': active,
+        'stage': _currentStage.name,
+        'nafath_code': _nafathCode,
+        'nafath_request_id': _nafathRequestId,
+        'national_id': _nafathNationalId,
+        'contract_number': _contractNumber,
+        'is_agreed': _isAgreed,
+      },
+      syncServer: false,
+    );
+  }
+
+  Future<void> _restoreNafathSessionIfAny(StoreVisitsController ctrl) async {
+    final session = ctrl.cachedActiveSession ?? await ctrl.loadSavedVisitSession();
+    if (session == null || session['visit_id']?.toString() != widget.visit.id) {
+      _persistNafathState(active: true);
+      return;
+    }
+    final nafath = session['nafath_state'];
+    if (nafath is! Map || nafath['active'] != true) {
+      _persistNafathState(active: true);
+      return;
+    }
+    final stageStr = (nafath['stage'] ?? '').toString();
+    ContractFlowStage restoredStage = ContractFlowStage.review;
+    for (final s in ContractFlowStage.values) {
+      if (s.name == stageStr) {
+        restoredStage = s;
+        break;
+      }
+    }
+    final code = (nafath['nafath_code'] ?? '').toString();
+    final reqId = nafath['nafath_request_id']?.toString();
+    final natId = nafath['national_id']?.toString();
+    final ctrNo = (nafath['contract_number'] ?? '').toString();
+    final agreed = nafath['is_agreed'] == true;
+
+    if (!mounted) return;
+    setState(() {
+      if (code.isNotEmpty) _nafathCode = code;
+      if (reqId != null && reqId.isNotEmpty) _nafathRequestId = reqId;
+      if (natId != null && natId.isNotEmpty) _nafathNationalId = natId;
+      if (ctrNo.isNotEmpty) _contractNumber = ctrNo;
+      _isAgreed = agreed;
+      _currentStage = restoredStage;
+    });
+
+    if (restoredStage == ContractFlowStage.waiting) {
+      _startWaitingVerification();
+    } else if (restoredStage == ContractFlowStage.nafathCode) {
+      _checkNafathStatus(isAutoPoll: true);
+    }
   }
 
   void _generateRandomNafathCode() {
@@ -90,14 +157,18 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
   }
 
   Future<void> _initiateNafathRequest() async {
+    if (_isInitiatingNafath) return;
+    _isInitiatingNafath = true;
     try {
       if (Get.isRegistered<ApiClient>()) {
         final nationalId = _getIdentifierForNafath();
         _nafathNationalId = nationalId;
-        final response = await Get.find<ApiClient>().postData(
-          '/api/v1/nafath/initiate',
-          {'national_id': nationalId},
-        );
+        final response = await Get.find<ApiClient>()
+            .postData(
+              '/api/v1/nafath/initiate',
+              {'national_id': nationalId},
+            )
+            .timeout(const Duration(seconds: 12));
         if (response.statusCode == 200 && response.body != null) {
           final reqId = response.body['request_id']?.toString() ??
               response.body['data']?['request_id']?.toString() ??
@@ -115,10 +186,13 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
               _nafathCode = code;
             });
           }
+          _persistNafathState(active: true);
         }
       }
     } catch (e) {
       debugPrint('Error initiating Nafath request: $e');
+    } finally {
+      _isInitiatingNafath = false;
     }
   }
 
@@ -131,6 +205,10 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
       _waitingSecondsRemaining = 90;
       _isCheckingStatus = false;
     });
+    _persistNafathState(active: true);
+
+    // Check immediately once so we don't wait 6s if already approved
+    _checkNafathStatus(isAutoPoll: true);
 
     // Realistic countdown timer (every 1 second)
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -144,6 +222,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
           _waitingSecondsRemaining = 0;
           _currentStage = ContractFlowStage.failed;
         });
+        _persistNafathState(active: true);
       }
     });
 
@@ -156,18 +235,17 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
 
   Future<void> _checkNafathStatus({bool isManual = false, bool isAutoPoll = false}) async {
     if (_isCheckingStatus) return;
-    if (isManual) {
-      setState(() {
-        _isCheckingStatus = true;
-      });
+    _isCheckingStatus = true;
+    if (isManual && mounted) {
+      setState(() {});
     }
 
     try {
-      final nationalId = _getIdentifierForNafath();
+      final nationalId = _nafathNationalId ?? _getIdentifierForNafath();
       if (Get.isRegistered<ApiClient>()) {
-        final response = await Get.find<ApiClient>().getData(
-          '/api/v1/nafath/checkStatus?national_id=$nationalId',
-        );
+        final response = await Get.find<ApiClient>()
+            .getData('/api/v1/nafath/checkStatus?national_id=$nationalId')
+            .timeout(const Duration(seconds: 10));
 
         if (response.statusCode == 200 && response.body != null) {
           final body = response.body;
@@ -185,6 +263,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
                 _currentStage = ContractFlowStage.failed;
               });
             }
+            _persistNafathState(active: true);
             return;
           }
         }
@@ -192,10 +271,9 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
     } catch (e) {
       debugPrint('Check Nafath status error: $e');
     } finally {
+      _isCheckingStatus = false;
       if (mounted && isManual) {
-        setState(() {
-          _isCheckingStatus = false;
-        });
+        setState(() {});
       }
     }
   }
@@ -212,6 +290,7 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
         _currentStage = ContractFlowStage.success;
       });
     }
+    _persistNafathState(active: true);
   }
 
   @override
@@ -270,7 +349,10 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
             color: darkText,
             size: 20,
           ),
-          onPressed: () => Get.back(),
+          onPressed: () {
+            _persistNafathState(active: false);
+            Get.back();
+          },
         ),
         title: Text(
           'review_contract'.tr,
@@ -491,11 +573,12 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed: _isAgreed
+              onPressed: _isAgreed && !_isInitiatingNafath
                   ? () {
                       setState(() {
                         _currentStage = ContractFlowStage.nafathCode;
                       });
+                      _persistNafathState(active: true);
                       _initiateNafathRequest();
                     }
                   : null,
@@ -1004,66 +1087,116 @@ class _ContractSigningScreenState extends State<ContractSigningScreen> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: () async {
-                          if (Get.isRegistered<StoreVisitsController>()) {
-                            final controller =
-                                Get.find<StoreVisitsController>();
-                            controller.setPipelineStep(
-                                StorePipelineStep.contractSigned);
-                            await controller.submitAndFinishVisit(
-                              targetVisit: widget.visit,
-                              isNafathVerified: true,
-                            );
-                            if (Get.isRegistered<ApiClient>()) {
-                              try {
-                                await Get.find<ApiClient>().postData(
-                                  '/api/v1/customer/marketer/contracts/confirm-nafath-signing',
-                                  {
-                                    'visit_id': int.tryParse(widget.visit.id) ?? widget.visit.id,
-                                    if (widget.visit.storeId != null)
-                                      'store_id': widget.visit.storeId,
-                                    if (_nafathRequestId != null && _nafathRequestId!.isNotEmpty)
-                                      'nafath_request_id': _nafathRequestId,
-                                    'national_id': _nafathNationalId ?? _getIdentifierForNafath(),
-                                    'owner_name': widget.visit.managerName.isNotEmpty
-                                        ? widget.visit.managerName
-                                        : widget.visit.storeName,
-                                    'store_name': widget.visit.storeName,
-                                    if (widget.visit.crNumber.isNotEmpty)
-                                      'cr_number': widget.visit.crNumber,
-                                    'contract_number': _contractNumber,
-                                  },
-                                );
-                              } catch (e) {
-                                debugPrint('confirm-nafath-signing error: $e');
-                              }
-                            }
-                            await controller.loadInActivationContracts();
-                            await controller.loadVisits();
-                          }
-                          if (Get.isRegistered<
-                              EmployeeNavigationController>()) {
-                            Get.find<EmployeeNavigationController>()
-                                .changeIndex(1);
-                          }
-                          Get.offAllNamed(RouteHelper.getEmployeeMainRoute());
-                        },
+                        onPressed: _isFinishingContract
+                            ? null
+                            : () async {
+                                setState(() => _isFinishingContract = true);
+                                try {
+                                  if (Get.isRegistered<StoreVisitsController>()) {
+                                    final controller =
+                                        Get.find<StoreVisitsController>();
+                                    controller.setPipelineStep(
+                                        StorePipelineStep.contractSigned);
+                                    final ok =
+                                        await controller.submitAndFinishVisit(
+                                      targetVisit: widget.visit,
+                                      isNafathVerified: true,
+                                    );
+                                    if (!ok) {
+                                      return;
+                                    }
+                                    if (Get.isRegistered<ApiClient>()) {
+                                      try {
+                                        await Get.find<ApiClient>()
+                                            .postData(
+                                              '/api/v1/customer/marketer/contracts/confirm-nafath-signing',
+                                              {
+                                                'visit_id': int.tryParse(
+                                                        widget.visit.id) ??
+                                                    widget.visit.id,
+                                                if (widget.visit.storeId !=
+                                                    null)
+                                                  'store_id':
+                                                      widget.visit.storeId,
+                                                if (_nafathRequestId != null &&
+                                                    _nafathRequestId!
+                                                        .isNotEmpty)
+                                                  'nafath_request_id':
+                                                      _nafathRequestId,
+                                                'national_id':
+                                                    _nafathNationalId ??
+                                                        _getIdentifierForNafath(),
+                                                'owner_name': widget.visit
+                                                        .managerName.isNotEmpty
+                                                    ? widget.visit.managerName
+                                                    : widget.visit.storeName,
+                                                'store_name':
+                                                    widget.visit.storeName,
+                                                if (widget
+                                                    .visit.crNumber.isNotEmpty)
+                                                  'cr_number':
+                                                      widget.visit.crNumber,
+                                                'contract_number':
+                                                    _contractNumber,
+                                              },
+                                            )
+                                            .timeout(
+                                                const Duration(seconds: 10));
+                                      } catch (e) {
+                                        debugPrint(
+                                            'confirm-nafath-signing error: $e');
+                                      }
+                                    }
+                                    await controller
+                                        .loadInActivationContracts();
+                                    await controller.loadVisits();
+                                  }
+                                  if (Get.isRegistered<
+                                      EmployeeShiftController>()) {
+                                    Get.find<EmployeeShiftController>()
+                                        .loadCurrentShift();
+                                  }
+                                  if (Get.isRegistered<
+                                      EmployeeNavigationController>()) {
+                                    Get.find<EmployeeNavigationController>()
+                                        .changeIndex(1);
+                                  }
+                                  Get.offAllNamed(
+                                      RouteHelper.getEmployeeMainRoute());
+                                } finally {
+                                  if (mounted) {
+                                    setState(
+                                        () => _isFinishingContract = false);
+                                  }
+                                }
+                              },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryGreen,
+                          disabledBackgroundColor:
+                              _primaryGreen.withValues(alpha: 0.65),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: Text(
-                          'start_next_visit'.tr,
-                          style: const TextStyle(
-                            fontFamily: 'Tajawal',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
+                        child: _isFinishingContract
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.3,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                'start_next_visit'.tr,
+                                style: const TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(height: 20),

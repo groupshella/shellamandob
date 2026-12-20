@@ -7,7 +7,7 @@ import '../controllers/employee_shift_controller.dart';
 import '../models/employee_shift_model.dart';
 import '../visits/controllers/store_visits_controller.dart';
 import '../visits/models/store_visit_model.dart';
-import '../visits/screens/active_store_visit_screen.dart';
+import '../visits/screens/visit_documentation_stepper_screen.dart';
 
 class UpcomingVisitCardWidget extends StatelessWidget {
   final bool? isDark;
@@ -26,17 +26,22 @@ class UpcomingVisitCardWidget extends StatelessWidget {
 
     return GetBuilder<EmployeeShiftController>(
       builder: (shiftCtrl) {
-        if (shiftCtrl.status != ShiftStatus.active) {
-          return const SizedBox.shrink();
-        }
-
         return GetBuilder<StoreVisitsController>(
           builder: (visitsCtrl) {
+            final bool hasOpenVisit = visitsCtrl.activeVisit != null ||
+                visitsCtrl.allVisits.any(
+                  (v) => v.visitStatus == StoreVisitStatus.inProgress,
+                );
+            // Keep active in-progress visit card visible even when booting offline before shift API returns
+            if (shiftCtrl.status != ShiftStatus.active && !hasOpenVisit) {
+              return const SizedBox.shrink();
+            }
+
             final StoreVisitModel? upcomingVisit = visitsCtrl.activeVisit ??
                 visitsCtrl.allVisits.firstWhereOrNull(
                   (v) =>
-                      v.visitStatus == StoreVisitStatus.scheduled ||
                       v.visitStatus == StoreVisitStatus.inProgress ||
+                      v.visitStatus == StoreVisitStatus.scheduled ||
                       v.visitStatus == StoreVisitStatus.followUp,
                 );
 
@@ -213,7 +218,7 @@ class UpcomingVisitCardWidget extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           if (isActiveVisit) {
-                            Get.to(() => ActiveStoreVisitScreen(visit: upcomingVisit));
+                            VisitDocumentationStepperScreen.resumeActiveVisit(upcomingVisit);
                           } else if (Get.isRegistered<EmployeeNavigationController>()) {
                             Get.find<EmployeeNavigationController>().changeIndex(2);
                           }

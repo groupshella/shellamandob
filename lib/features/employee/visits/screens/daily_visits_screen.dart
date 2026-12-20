@@ -9,6 +9,7 @@ import '../models/store_visit_model.dart';
 import 'visit_summary_screen.dart';
 import 'submit_visit_summary_screen.dart';
 import 'active_store_visit_screen.dart';
+import 'visit_documentation_stepper_screen.dart';
 import 'visit_drafts_screen.dart';
 import 'store_pre_visit_verify_screen.dart';
 import 'store_visit_detail_screen.dart';
@@ -403,8 +404,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
               controller.resumeVisit(visit);
               Get.to(() => VisitSummaryScreen(visit: visit, isReadOnly: false));
             } else if (visit.visitStatus == StoreVisitStatus.inProgress) {
-              controller.resumeVisit(visit);
-              Get.to(() => ActiveStoreVisitScreen(visit: visit));
+              VisitDocumentationStepperScreen.resumeActiveVisit(visit);
             } else {
               if (!controller.canStartVisit(showWarning: true)) {
                 return;
@@ -644,8 +644,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
         height: 44,
         child: ElevatedButton(
           onPressed: () {
-            controller.resumeVisit(visit);
-            Get.to(() => ActiveStoreVisitScreen(visit: visit));
+            VisitDocumentationStepperScreen.resumeActiveVisit(visit);
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: _primaryGreen,

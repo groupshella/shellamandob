@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -103,6 +104,7 @@ class StoreVisitModel {
   final DateTime? completedAt;
   final String visitType; // 'first_time' | 'follow_up'
   final String? selectedPromo;
+  final Map<String, dynamic>? serverDraftPayload;
 
   const StoreVisitModel({
     required this.id,
@@ -143,6 +145,7 @@ class StoreVisitModel {
     this.completedAt,
     this.visitType = 'first_time',
     this.selectedPromo,
+    this.serverDraftPayload,
   });
 
   bool get isFollowUpVisit => visitType == 'follow_up' || visitStatus == StoreVisitStatus.followUp;
@@ -186,6 +189,7 @@ class StoreVisitModel {
     DateTime? completedAt,
     String? visitType,
     String? selectedPromo,
+    Map<String, dynamic>? serverDraftPayload,
   }) {
     return StoreVisitModel(
       id: id ?? this.id,
@@ -226,6 +230,7 @@ class StoreVisitModel {
       completedAt: completedAt ?? this.completedAt,
       visitType: visitType ?? this.visitType,
       selectedPromo: selectedPromo ?? this.selectedPromo,
+      serverDraftPayload: serverDraftPayload ?? this.serverDraftPayload,
     );
   }
 
@@ -276,6 +281,19 @@ class StoreVisitModel {
 
     if (step == StorePipelineStep.contractSigned && statusStr != 'in_progress' && statusStr != 'inprogress') {
       status = StoreVisitStatus.completed;
+    }
+
+    Map<String, dynamic>? parsedDraft;
+    final rawDraft = json['draft_payload'];
+    if (rawDraft is Map) {
+      parsedDraft = Map<String, dynamic>.from(rawDraft);
+    } else if (rawDraft is String && rawDraft.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawDraft);
+        if (decoded is Map) {
+          parsedDraft = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
     }
 
     return StoreVisitModel(
@@ -333,6 +351,65 @@ class StoreVisitModel {
       visitType: json['visit_type']?.toString() ??
           (status == StoreVisitStatus.followUp ? 'follow_up' : 'first_time'),
       selectedPromo: json['selected_promo']?.toString(),
+      serverDraftPayload: parsedDraft,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    String statusWire = 'scheduled';
+    switch (visitStatus) {
+      case StoreVisitStatus.inProgress:
+        statusWire = 'in_progress';
+        break;
+      case StoreVisitStatus.completed:
+        statusWire = 'completed';
+        break;
+      case StoreVisitStatus.followUp:
+        statusWire = 'follow_up';
+        break;
+      case StoreVisitStatus.scheduled:
+        statusWire = 'scheduled';
+        break;
+    }
+    return {
+      'id': id,
+      'store_id': storeId,
+      'store_name': storeName,
+      'manager_name': managerName,
+      'decision_maker_name': decisionMakerName,
+      'decision_maker_phone': decisionMakerPhone,
+      'decision_maker_best_time': decisionMakerBestTime,
+      'interviewed_person_role': interviewedPersonRole,
+      'phone': phone,
+      'interest_status': interestStatus,
+      'openings_count': openingsCount,
+      'cr_number': crNumber,
+      'address': address,
+      'latitude': latitude,
+      'longitude': longitude,
+      'category': category,
+      'distance_km': distanceKm,
+      'time_slot': timeSlot,
+      'pipeline_step': pipelineStep.name,
+      'visit_status': statusWire,
+      'is_qualified': isQualifiedOutcome ? 1 : 0,
+      'front_image': frontImagePath,
+      'inside_image': insideImagePath,
+      'next_follow_up_date': nextFollowUpDate?.toIso8601String(),
+      'next_follow_up_commitments': nextFollowUpCommitments,
+      'obstacles_notes': obstaclesNotes,
+      'closing_reason': closingReason,
+      'closing_reason_other_details': closingReasonOtherDetails,
+      'confidential_notes': confidentialNotes,
+      'contract_signature_path': contractSignaturePath,
+      'duration_minutes': durationMinutes,
+      'is_extended': isExtended ? 1 : 0,
+      'extended_minutes': extendedMinutes,
+      'started_at': startedAt?.toIso8601String(),
+      'completed_at': completedAt?.toIso8601String(),
+      'visit_type': visitType,
+      'selected_promo': selectedPromo,
+      if (serverDraftPayload != null) 'draft_payload': serverDraftPayload,
+    };
   }
 }

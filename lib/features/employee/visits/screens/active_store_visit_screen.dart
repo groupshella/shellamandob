@@ -726,9 +726,10 @@ class ActiveStoreVisitScreen extends StatelessWidget {
             height: 48,
             child: ElevatedButton(
               onPressed: () {
-                Get.to(() => VisitDocumentationStepperScreen(
-                      visit: currentVisit,
-                    ));
+                VisitDocumentationStepperScreen.resumeActiveVisit(
+                  currentVisit,
+                  forceStepper: true,
+                );
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primaryGreen,
