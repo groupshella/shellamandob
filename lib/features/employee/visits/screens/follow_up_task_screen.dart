@@ -39,9 +39,9 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
     });
   }
 
-  // Schedule Fields
-  DateTime _selectedDate = DateTime.now().add(const Duration(days: 2));
-  TimeOfDay _selectedTime = const TimeOfDay(hour: 18, minute: 10);
+  // Schedule Fields (empty initially per Figma 10325:37776)
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   final TextEditingController _notesController = TextEditingController();
 
   @override
@@ -518,11 +518,20 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
     final borderColor = isDark ? const Color(0xFF2B3240) : const Color(0xFFE5E7EB);
     final inputFill = isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8);
 
-    final formattedDate = '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
-    final period = _selectedTime.period == DayPeriod.am ? 'am_period'.tr : 'pm_period'.tr;
-    final hourOfPeriod = _selectedTime.hourOfPeriod == 0 ? 12 : _selectedTime.hourOfPeriod;
-    final minuteStr = _selectedTime.minute.toString().padLeft(2, '0');
-    final formattedTime = '$hourOfPeriod : $minuteStr $period';
+    final hasDate = _selectedDate != null;
+    final hasTime = _selectedTime != null;
+    final formattedDate = hasDate
+        ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
+        : 'mm / dd / yy';
+    final String formattedTime;
+    if (hasTime) {
+      final period = _selectedTime!.period == DayPeriod.am ? 'am_period'.tr : 'pm_period'.tr;
+      final hourOfPeriod = _selectedTime!.hourOfPeriod == 0 ? 12 : _selectedTime!.hourOfPeriod;
+      final minuteStr = _selectedTime!.minute.toString().padLeft(2, '0');
+      formattedTime = '$hourOfPeriod : $minuteStr $period';
+    } else {
+      formattedTime = '-- : -- --';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,8 +612,8 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
                                     style: TextStyle(
                                       fontFamily: 'Tajawal',
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: darkText,
+                                      fontWeight: hasTime ? FontWeight.w600 : FontWeight.w400,
+                                      color: hasTime ? darkText : subText,
                                     ),
                                   ),
                                   Icon(IconlyLight.timeCircle, color: darkText, size: 18),
@@ -651,8 +660,8 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
                                     style: TextStyle(
                                       fontFamily: 'Tajawal',
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: darkText,
+                                      fontWeight: hasDate ? FontWeight.w600 : FontWeight.w400,
+                                      color: hasDate ? darkText : subText,
                                     ),
                                   ),
                                   Icon(IconlyLight.calendar, color: darkText, size: 18),
@@ -718,9 +727,10 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
 
   // Time Picker Modal
   void _showFigmaTimePicker(bool isDark) {
-    int hour = _selectedTime.hourOfPeriod == 0 ? 12 : _selectedTime.hourOfPeriod;
-    int minute = _selectedTime.minute;
-    bool isAm = _selectedTime.period == DayPeriod.am;
+    final initial = _selectedTime ?? const TimeOfDay(hour: 18, minute: 0);
+    int hour = initial.hourOfPeriod == 0 ? 12 : initial.hourOfPeriod;
+    int minute = initial.minute;
+    bool isAm = initial.period == DayPeriod.am;
 
     final dialogBg = isDark ? const Color(0xFF1C2028) : Colors.white;
     final darkText = isDark ? Colors.white : const Color(0xFF111B18);
@@ -941,8 +951,9 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
 
   // Date Picker Dialog
   void _showFigmaDatePicker(bool isDark) {
-    DateTime displayedMonth = DateTime(_selectedDate.year, _selectedDate.month);
-    DateTime tempSelectedDate = _selectedDate;
+    final initial = _selectedDate ?? DateTime.now().add(const Duration(days: 1));
+    DateTime displayedMonth = DateTime(initial.year, initial.month);
+    DateTime tempSelectedDate = initial;
     final dialogBg = isDark ? const Color(0xFF1C2028) : Colors.white;
     final darkText = isDark ? Colors.white : const Color(0xFF111B18);
 
@@ -1087,7 +1098,8 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
   Widget _buildBottomBar(bool isDark) {
     final bool canProceedStep1 = _selectedReasonCode != 'other' ||
         _customReasonController.text.trim().isNotEmpty;
-    final bool isButtonActive = _currentStep == 1 ? canProceedStep1 : true;
+    final bool canScheduleStep2 = _selectedDate != null && _selectedTime != null;
+    final bool isButtonActive = _currentStep == 1 ? canProceedStep1 : canScheduleStep2;
     final bottomBg = isDark ? const Color(0xFF1C2028) : Colors.white;
     final borderColor = isDark ? const Color(0xFF2B3240) : const Color(0xFFE5E7EB);
     final subText = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
@@ -1135,16 +1147,20 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
   }
 
   Future<void> _submitFollowUp() async {
+    final selectedDate = _selectedDate;
+    final selectedTime = _selectedTime;
+    if (selectedDate == null || selectedTime == null) return;
+
     final finalReason = _selectedReasonCode == 'other' && _customReasonController.text.trim().isNotEmpty
         ? _customReasonController.text.trim()
         : _selectedReasonCode;
 
     final combinedDateTime = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
 
     if (Get.isRegistered<StoreVisitsController>()) {
@@ -1153,7 +1169,7 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
       controller.exclusiveCompetitorAppController.text = _exclusiveAppController.text.trim();
       controller.setExclusiveContractEndsAt(_exclusiveContractEndsAt);
       controller.setFollowUpDate(combinedDateTime);
-      controller.setFollowUpTime(_selectedTime);
+      controller.setFollowUpTime(selectedTime);
       if (_notesController.text.trim().isNotEmpty) {
         controller.obstaclesController.text = _notesController.text.trim();
       }
