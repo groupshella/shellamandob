@@ -10,6 +10,8 @@ import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:sixam_mart/api/api_client.dart';
+import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
+import '../controllers/store_visits_controller.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 
 /// Result returned when the specialist passes pre-visit verification (Figma A3: 10302..10308).
@@ -1885,6 +1887,44 @@ class _StorePreVisitVerifyScreenState extends State<StorePreVisitVerifyScreen> {
                             color: accentText.withValues(alpha: 0.85),
                           ),
                         ),
+                        if (_reviewId != null) ...[
+                          const SizedBox(height: 8),
+                          InkWell(
+                            onTap: () async {
+                              if (!Get.isRegistered<StoreVisitsController>()) return;
+                              final res = await Get.find<StoreVisitsController>()
+                                  .fetchOwnershipReviewStatus(_reviewId!);
+                              if (!mounted || res == null) return;
+                              final reviewStatus = (res['status'] ?? '').toString();
+                              if (reviewStatus == 'approved') {
+                                setState(() => _ownershipStatus = 'new');
+                                showCustomSnackBar('review_status_approved_msg'.tr, isError: false);
+                              } else if (reviewStatus == 'rejected') {
+                                setState(() => _ownershipStatus = 'linked_other');
+                                showCustomSnackBar('review_status_rejected_msg'.tr, isError: true);
+                              } else {
+                                showCustomSnackBar('review_status_pending_msg'.tr, isError: false);
+                              }
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.refresh_rounded, size: 15, color: accentText),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'check_review_status_btn'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: accentText,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

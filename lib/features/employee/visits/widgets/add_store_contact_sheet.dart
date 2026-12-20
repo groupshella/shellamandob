@@ -53,6 +53,8 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
     {'key': 'manager', 'label': 'role_branch_manager'},
     {'key': 'cashier', 'label': 'role_cashier'},
     {'key': 'worker', 'label': 'role_worker'},
+    {'key': 'marketer', 'label': 'role_marketer'},
+    {'key': 'driver', 'label': 'role_driver'},
   ];
 
   static const List<Map<String, String>> _languages = [
@@ -60,7 +62,7 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
     {'code': 'en', 'label': 'English', 'short': 'EN'},
     {'code': 'ur', 'label': 'اردو (Urdu)', 'short': 'UR'},
     {'code': 'bn', 'label': 'বাংলা (Bengali)', 'short': 'BN'},
-    {'code': 'tl', 'label': 'Tagalog', 'short': 'TL'},
+    {'code': 'hi', 'label': 'हिन्दी (Hindi)', 'short': 'HI'},
   ];
 
   @override
@@ -125,22 +127,30 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
     final inputBg = isDark ? Colors.white10 : _inputBgLight;
     final chipBorder = isDark ? Colors.white24 : const Color(0xFFE5E7EB);
 
+    final maxSheetHeight = MediaQuery.of(context).size.height * 0.88;
+
     return Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: sheetBg,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+        child: Container(
+          decoration: BoxDecoration(
+            color: sheetBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                 Center(
                   child: Container(
                     width: 40,
@@ -434,39 +444,52 @@ class _AddStoreContactSheetState extends State<AddStoreContactSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _canSave ? _save : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _green,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                          isDark ? Colors.white12 : const Color(0xFFE5E7EB),
-                      disabledForegroundColor:
-                          isDark ? Colors.white38 : const Color(0xFF6B7280),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+              ],
+            ),
+          ),
+        ),
+                // Sticky Save Contact button pinned above the keyboard (Damascus Item #8)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                  decoration: BoxDecoration(
+                    color: sheetBg,
+                    border: Border(
+                      top: BorderSide(color: chipBorder, width: 0.8),
                     ),
-                    child: _saving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2.2, color: Colors.white),
-                          )
-                        : Text(
-                            'save_contact_btn'.tr,
-                            style: const TextStyle(
-                              fontFamily: 'Tajawal',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _canSave ? _save : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _green,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor:
+                            isDark ? Colors.white12 : const Color(0xFFE5E7EB),
+                        disabledForegroundColor:
+                            isDark ? Colors.white38 : const Color(0xFF6B7280),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.2, color: Colors.white),
+                            )
+                          : Text(
+                              'save_contact_btn'.tr,
+                              style: const TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ],

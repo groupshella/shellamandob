@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
@@ -833,13 +832,25 @@ class _ContractActivationScreenState extends State<ContractActivationScreen> {
                 await Clipboard.setData(ClipboardData(text: shareMsg));
                 showCustomSnackBar('store_link_copied_success'.tr, isError: false);
 
-                // 2. Try launching share or whatsapp if supported
+                // 2. Open direct WhatsApp chat with merchant's phone (Damascus Item #1: NEVER wa.me/?text= without phone)
                 try {
-                  final waUri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(shareMsg)}');
-                  if (await canLaunchUrl(waUri)) {
-                    await launchUrl(waUri, mode: LaunchMode.externalApplication);
-                  } else {
-                    await Share.share(shareMsg, subject: widget.storeName);
+                  final ownerContact = controller.storeContacts.firstWhereOrNull(
+                    (c) => c.phone.trim().isNotEmpty,
+                  );
+                  final rawPhone = ownerContact?.phone ?? '';
+                  var clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+                  if (clean.startsWith('05')) {
+                    clean = '966${clean.substring(1)}';
+                  } else if (clean.startsWith('5') && clean.length == 9) {
+                    clean = '966$clean';
+                  }
+                  if (clean.isNotEmpty) {
+                    final waUri = Uri.parse(
+                      'https://wa.me/$clean?text=${Uri.encodeComponent(shareMsg)}',
+                    );
+                    if (await canLaunchUrl(waUri)) {
+                      await launchUrl(waUri, mode: LaunchMode.externalApplication);
+                    }
                   }
                 } catch (_) {}
               },

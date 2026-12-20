@@ -7,6 +7,7 @@ import '../controllers/employee_shift_controller.dart';
 import '../models/employee_shift_model.dart';
 import '../visits/controllers/store_visits_controller.dart';
 import '../visits/models/store_visit_model.dart';
+import '../visits/screens/active_store_visit_screen.dart';
 
 class UpcomingVisitCardWidget extends StatelessWidget {
   final bool? isDark;
@@ -43,13 +44,20 @@ class UpcomingVisitCardWidget extends StatelessWidget {
               return const SizedBox.shrink();
             }
 
+            final bool isActiveVisit = visitsCtrl.activeVisit != null ||
+                upcomingVisit.visitStatus == StoreVisitStatus.inProgress;
+            const Color activeGreen = Color(0xFF30913F);
+
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: cardBg,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderColor, width: 1),
+                border: Border.all(
+                  color: isActiveVisit ? activeGreen : borderColor,
+                  width: isActiveVisit ? 1.5 : 1,
+                ),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x08000000),
@@ -62,26 +70,66 @@ class UpcomingVisitCardWidget extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Right side in RTL: Upcoming visit details
+                    // Right side in RTL: Active or Upcoming visit details
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: dark ? const Color(0xFF1E3A5F) : const Color(0xFFEBF5FF),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              'upcoming_visit_badge'.tr,
-                              style: const TextStyle(
-                                fontFamily: 'Tajawal',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF3B82F6),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isActiveVisit
+                                      ? (dark ? const Color(0xFF143326) : const Color(0xFFEBFDF2))
+                                      : (dark ? const Color(0xFF1E3A5F) : const Color(0xFFEBF5FF)),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  isActiveVisit
+                                      ? 'active_visit_badge'.tr
+                                      : 'upcoming_visit_badge'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isActiveVisit
+                                        ? activeGreen
+                                        : const Color(0xFF3B82F6),
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (isActiveVisit) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: dark ? const Color(0xFF252B37) : const Color(0xFFF3F4F6),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        IconlyLight.timeCircle,
+                                        size: 13,
+                                        color: activeGreen,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        visitsCtrl.formattedElapsedTime,
+                                        style: TextStyle(
+                                          fontFamily: 'Tajawal',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: darkText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -157,14 +205,16 @@ class UpcomingVisitCardWidget extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
 
-                    // Left side in RTL: Vertical "بدأ الزيارة" button
+                    // Left side in RTL: Vertical action button (Continue Active Visit or Start Visit)
                     Material(
-                      color: btnBg,
+                      color: isActiveVisit ? activeGreen : btnBg,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
-                          if (Get.isRegistered<EmployeeNavigationController>()) {
+                          if (isActiveVisit) {
+                            Get.to(() => ActiveStoreVisitScreen(visit: upcomingVisit));
+                          } else if (Get.isRegistered<EmployeeNavigationController>()) {
                             Get.find<EmployeeNavigationController>().changeIndex(2);
                           }
                         },
@@ -179,19 +229,21 @@ class UpcomingVisitCardWidget extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'start_visit_vertical'.tr,
+                                      isActiveVisit
+                                          ? 'continue_visit_vertical'.tr
+                                          : 'start_visit_vertical'.tr,
                                       style: TextStyle(
                                         fontFamily: 'Tajawal',
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
-                                        color: darkText,
+                                        color: isActiveVisit ? Colors.white : darkText,
                                       ),
                                     ),
                                     const SizedBox(width: 4),
                                     Icon(
                                       Icons.chevron_right_rounded,
                                       size: 18,
-                                      color: darkText,
+                                      color: isActiveVisit ? Colors.white : darkText,
                                     ),
                                   ],
                                 ),

@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:sixam_mart/api/api_client.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import 'package:sixam_mart/features/employee/services/offline_visit_storage_service.dart';
@@ -720,7 +720,29 @@ class _PreliminaryStoreOnboardingCardState
                         bgColor: secondaryBtnBg,
                         borderColor: borderColor,
                         textColor: textColor,
-                        onPressed: () => Share.share(_qrModel!.displayQrUrl),
+                        onPressed: () async {
+                          final rawPhone = _phoneController.text.trim().isNotEmpty
+                              ? _phoneController.text.trim()
+                              : (widget.visit.decisionMakerPhone ?? widget.visit.phone);
+                          var clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+                          if (clean.startsWith('05')) {
+                            clean = '966${clean.substring(1)}';
+                          } else if (clean.startsWith('5') && clean.length == 9) {
+                            clean = '966$clean';
+                          }
+                          final msg = _qrModel!.displayQrUrl;
+                          await Clipboard.setData(ClipboardData(text: msg));
+                          if (clean.isNotEmpty) {
+                            final waUri = Uri.parse(
+                              'https://wa.me/$clean?text=${Uri.encodeComponent(msg)}',
+                            );
+                            if (await canLaunchUrl(waUri)) {
+                              await launchUrl(waUri, mode: LaunchMode.externalApplication);
+                              return;
+                            }
+                          }
+                          Get.snackbar('copied'.tr, msg);
+                        },
                       ),
                     ),
                   ],

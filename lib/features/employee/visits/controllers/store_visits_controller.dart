@@ -172,6 +172,11 @@ class StoreVisitsController extends GetxController {
   Timer? _visitTimer;
   int _elapsedVisitSeconds = 0;
   int get elapsedVisitSeconds => _elapsedVisitSeconds;
+  String get formattedElapsedTime {
+    final mins = (_elapsedVisitSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (_elapsedVisitSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
   int get remainingVisitSeconds => ((maxVisitMinutes * 60) - _elapsedVisitSeconds).clamp(0, maxVisitMinutes * 60);
   int get remainingMinutes => ((maxVisitMinutes * 60 - _elapsedVisitSeconds) / 60).clamp(0, maxVisitMinutes).ceil();
   double get progressPercent => (_elapsedVisitSeconds / (maxVisitMinutes * 60)).clamp(0.0, 1.0);
@@ -778,19 +783,211 @@ class StoreVisitsController extends GetxController {
     loadMerchantPromos();
   }
 
+  // Item #2: Active visit session persistence + 15-second server draft auto-save
+  static const String _activeSessionKey = 'shella_active_visit_session_v1';
+  Timer? _draftAutoSaveTimer;
+  int? _lastOwnershipReviewId;
+  int? get lastOwnershipReviewId => _lastOwnershipReviewId;
+  Map<String, dynamic>? lastOwnershipReviewStatus;
+
+  Future<void> saveActiveVisitDraft({int? currentStep, String? flowName}) async {
+    final visit = _activeVisit;
+    if (visit == null) return;
+
+    final Map<String, dynamic> localPayload = {
+      'visit_id': visit.id,
+      'store_id': visit.storeId,
+      'store_name': visit.storeName,
+      'current_step': currentStep ?? 1,
+      'flow': flowName ?? 'full',
+      'front_photo_path': _frontImagePath ?? visit.frontImagePath ?? '',
+      'inside_photo_path': _insideImagePath ?? visit.insideImagePath ?? '',
+      'manager_name': managerNameController.text.trim(),
+      'phone': phoneController.text.trim(),
+      'cr_number': crNumberController.text.trim(),
+      'decision_maker_name': decisionMakerNameController.text.trim(),
+      'decision_maker_phone': decisionMakerPhoneController.text.trim(),
+      'decision_maker_best_time': _selectedDecisionMakerBestTime ?? '',
+      'interviewed_person_role': _selectedInterviewedPersonRole ?? '',
+      'confidential_notes': confidentialNotesController.text.trim(),
+      'obstacles_notes': obstaclesController.text.trim(),
+      'next_follow_up_commitments': commitmentsController.text.trim(),
+      'closing_reason': _selectedClosingReason ?? '',
+      'closing_reason_other_details': otherReasonController.text.trim(),
+      'interest_status': _selectedInterestStatus,
+      'pipeline_step': _selectedPipelineStep.name,
+      'contact_refused': _contactRefused ? '1' : '0',
+      'openings_count': openingsController.text.trim(),
+      'saved_at': DateTime.now().toIso8601String(),
+    };
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_activeSessionKey, jsonEncode(localPayload));
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] local draft save failed: $e');
+    }
+
+    try {
+      if (Get.isRegistered<ApiClient>() && int.tryParse(visit.id) != null) {
+        await Get.find<ApiClient>().postData(
+          '${AppConstants.marketerVisitsUri}/${visit.id}/draft',
+          {
+            'manager_name': localPayload['manager_name'],
+            'phone': localPayload['phone'],
+            'cr_number': localPayload['cr_number'],
+            'decision_maker_name': localPayload['decision_maker_name'],
+            'decision_maker_phone': localPayload['decision_maker_phone'],
+            'decision_maker_best_time': localPayload['decision_maker_best_time'],
+            'interviewed_person_role': localPayload['interviewed_person_role'],
+            'confidential_notes': localPayload['confidential_notes'],
+            'obstacles_notes': localPayload['obstacles_notes'],
+            'next_follow_up_commitments': localPayload['next_follow_up_commitments'],
+            'closing_reason': localPayload['closing_reason'],
+            'closing_reason_other_details': localPayload['closing_reason_other_details'],
+            'interest_status': localPayload['interest_status'],
+            'pipeline_step': localPayload['pipeline_step'],
+            'contact_refused': localPayload['contact_refused'],
+            'openings_count': localPayload['openings_count'],
+            'current_step': '${localPayload['current_step']}',
+            'flow': localPayload['flow'],
+          },
+          handleError: false,
+        );
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] server draft sync skipped: $e');
+    }
+  }
+
+  void startDraftAutoSave({
+    required int Function() stepProvider,
+    required String Function() flowProvider,
+  }) {
+    _draftAutoSaveTimer?.cancel();
+    _draftAutoSaveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_activeVisit != null) {
+        saveActiveVisitDraft(
+          currentStep: stepProvider(),
+          flowName: flowProvider(),
+        );
+      }
+    });
+  }
+
+  void stopDraftAutoSave() {
+    _draftAutoSaveTimer?.cancel();
+    _draftAutoSaveTimer = null;
+  }
+
+  Future<Map<String, dynamic>?> loadSavedVisitSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_activeSessionKey);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] loadSavedVisitSession error: $e');
+    }
+    return null;
+  }
+
+  Future<void> clearSavedVisitSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeSessionKey);
+    } catch (_) {}
+  }
+
+  void restoreSessionFields(Map<String, dynamic> session) {
+    final frontPath = (session['front_photo_path'] ?? '').toString();
+    if (frontPath.isNotEmpty && File(frontPath).existsSync()) {
+      _frontImagePath = frontPath;
+    }
+    final insidePath = (session['inside_photo_path'] ?? '').toString();
+    if (insidePath.isNotEmpty && File(insidePath).existsSync()) {
+      _insideImagePath = insidePath;
+    }
+    void setIfNonEmpty(TextEditingController ctrl, String key) {
+      final val = (session[key] ?? '').toString();
+      if (val.isNotEmpty && ctrl.text.trim().isEmpty) {
+        ctrl.text = val;
+      }
+    }
+
+    setIfNonEmpty(managerNameController, 'manager_name');
+    setIfNonEmpty(phoneController, 'phone');
+    setIfNonEmpty(crNumberController, 'cr_number');
+    setIfNonEmpty(decisionMakerNameController, 'decision_maker_name');
+    setIfNonEmpty(decisionMakerPhoneController, 'decision_maker_phone');
+    setIfNonEmpty(confidentialNotesController, 'confidential_notes');
+    setIfNonEmpty(obstaclesController, 'obstacles_notes');
+    setIfNonEmpty(commitmentsController, 'next_follow_up_commitments');
+    setIfNonEmpty(otherReasonController, 'closing_reason_other_details');
+    setIfNonEmpty(openingsController, 'openings_count');
+
+    final role = (session['interviewed_person_role'] ?? '').toString();
+    if (role.isNotEmpty) _selectedInterviewedPersonRole = role;
+    final bestTime = (session['decision_maker_best_time'] ?? '').toString();
+    if (bestTime.isNotEmpty) _selectedDecisionMakerBestTime = bestTime;
+    final reason = (session['closing_reason'] ?? '').toString();
+    if (reason.isNotEmpty) _selectedClosingReason = reason;
+    final interest = (session['interest_status'] ?? '').toString();
+    if (interest.isNotEmpty) _selectedInterestStatus = interest;
+    update();
+  }
+
+  /// PR #38: Fetch ownership review status for a specialist's pending store review
+  Future<Map<String, dynamic>?> fetchOwnershipReviewStatus(int reviewId) async {
+    _lastOwnershipReviewId = reviewId;
+    try {
+      if (Get.isRegistered<ApiClient>()) {
+        final res = await Get.find<ApiClient>().getData(
+          '/api/v1/customer/marketer/stores/reviews/$reviewId',
+          useEtag: false,
+          handleError: false,
+        );
+        if (res.statusCode == 200 && res.body is Map && res.body['data'] is Map) {
+          lastOwnershipReviewStatus = Map<String, dynamic>.from(res.body['data']);
+          update();
+          return lastOwnershipReviewStatus;
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ [StoreVisitsController] fetchOwnershipReviewStatus error: $e');
+    }
+    return null;
+  }
+
   Future<void> loadVisits({bool notify = true}) async {
     isLoading = true;
     if (notify) update();
     try {
       if (Get.isRegistered<ApiClient>()) {
+        String uri = AppConstants.marketerVisitsUri;
+        try {
+          final pos = await Geolocator.getLastKnownPosition();
+          if (pos != null) {
+            uri = '$uri?lat=${pos.latitude}&lng=${pos.longitude}';
+          }
+        } catch (_) {}
+
         final res = await Get.find<ApiClient>().getData(
-          AppConstants.marketerVisitsUri,
+          uri,
           useEtag: false,
           headers: {'X-No-ETag': '1', 'Cache-Control': 'no-cache'},
         );
         debugPrint('🔍 [StoreVisitsController] loadVisits status: ${res.statusCode}, hasBody: ${res.body != null}');
         if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
-          final list = res.body['data']['visits'];
+          final data = res.body['data'];
+          final serverZoneName = (data['zone_name'] ?? '').toString().trim();
+          if (serverZoneName.isNotEmpty) {
+            _assignedZoneName = serverZoneName;
+          }
+          final list = data['visits'];
           _allVisits.clear();
           if (list is List && list.isNotEmpty) {
             for (var item in list) {
@@ -813,6 +1010,7 @@ class StoreVisitsController extends GetxController {
   @override
   void onClose() {
     _visitTimer?.cancel();
+    _draftAutoSaveTimer?.cancel();
     storeNameController.dispose();
     managerNameController.dispose();
     phoneController.dispose();
@@ -1639,9 +1837,19 @@ class StoreVisitsController extends GetxController {
       showCustomSnackBar('تم حفظ الزيارة محلياً بنجاح، وستتم مزامنتها تلقائياً فور عودة الاتصال', isError: false, showDuration: 4);
     }
 
-    // Update main shift metrics only if visit is truly completed
-    if (finalVisitStatus == StoreVisitStatus.completed && Get.isRegistered<EmployeeShiftController>()) {
-      Get.find<EmployeeShiftController>().recordVisitCompleted(isQualified);
+    // Clear saved active session draft & stop auto-save timer
+    stopDraftAutoSave();
+    await clearSavedVisitSession();
+
+    // Update main shift metrics for both completed and documented effort (follow_up) visits
+    // and refresh real dashboard counts from server immediately (Damascus Item #5)
+    if (Get.isRegistered<EmployeeShiftController>()) {
+      final shiftCtrl = Get.find<EmployeeShiftController>();
+      if (finalVisitStatus == StoreVisitStatus.completed ||
+          finalVisitStatus == StoreVisitStatus.followUp) {
+        shiftCtrl.recordVisitCompleted(isQualified);
+      }
+      shiftCtrl.loadCurrentShift();
     }
 
     return true;
@@ -1677,6 +1885,8 @@ class StoreVisitsController extends GetxController {
             'next_follow_up_commitments': visit.nextFollowUpCommitments ?? commitmentsController.text.trim(),
             'selected_promo': visit.selectedPromo ?? '',
             'closing_reason': visit.closingReason ?? _selectedClosingReason ?? '',
+            'interviewed_person_role': _selectedInterviewedPersonRole ?? visit.interviewedPersonRole ?? '',
+            'contact_refused': _contactRefused,
             'duration_minutes': _elapsedVisitSeconds > 0 ? (_elapsedVisitSeconds / 60).ceil() : visit.durationMinutes,
             'decision_maker_phone': visit.decisionMakerPhone ?? decisionMakerPhoneController.text.trim(),
             'phone': visit.phone,

@@ -6,6 +6,7 @@ import '../../../../common/controllers/theme_controller.dart';
 import '../../../../core/widgets/skeleton_loading_widgets.dart';
 import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
+import '../../controllers/employee_shift_controller.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import 'follow_up_scheduled_success_screen.dart';
@@ -150,6 +151,9 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         await ctrl.submitAndFinishVisit(targetVisit: widget.visit);
         await ctrl.loadVisits();
       }
+      if (Get.isRegistered<EmployeeShiftController>()) {
+        Get.find<EmployeeShiftController>().loadCurrentShift();
+      }
 
       Get.snackbar(
         'visit_summary_sent_success'.tr,
@@ -164,10 +168,13 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
       if (widget.visit.nextFollowUpDate != null) {
         final lang = Get.locale?.languageCode ?? 'ar';
         final dt = widget.visit.nextFollowUpDate!;
+        final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+        final minStr = dt.minute.toString().padLeft(2, '0');
+        final period = dt.hour < 12 ? 'am_period'.tr : 'pm_period'.tr;
         Get.offAll(() => FollowUpScheduledSuccessScreen(
               storeName: widget.visit.storeName,
               dateText: DateFormat('d MMMM y', lang).format(dt),
-              timeText: DateFormat('hh:mm a', lang).format(dt),
+              timeText: '$hour12:$minStr $period',
             ));
         return;
       }

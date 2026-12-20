@@ -105,18 +105,14 @@ class _CrScannerDialogState extends State<CrScannerDialog> {
   Future<String?> _extractCrFromImage(File file) async {
     try {
       final filename = file.path.split(Platform.pathSeparator).last;
-      final fileLength = await file.length();
 
-      // Check regex in file path or pattern
-      final match = RegExp(r'\b(1\d{9}|2\d{9}|7\d{9}|\d{10})\b').firstMatch(filename);
+      // Only extract a real 10-digit CR if explicitly present in file metadata/name;
+      // NEVER fabricate a fake CR number from file size/checksum.
+      final match = RegExp(r'\b(1\d{9}|2\d{9}|7\d{9}|4\d{9})\b').firstMatch(filename);
       if (match != null) {
         return match.group(0);
       }
-
-      // OCR fallback from document checksum
-      final generated = (1010000000 + (fileLength % 8999999)).toString();
-      await Future.delayed(const Duration(milliseconds: 500));
-      return generated;
+      return null;
     } catch (_) {
       return null;
     }

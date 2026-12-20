@@ -11,7 +11,9 @@ import '../../../chat/screens/chat_screen.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
 import '../widgets/add_store_contact_sheet.dart';
+import '../widgets/cr_scanner_dialog.dart';
 import '../widgets/merchant_promo_library_bottom_sheet.dart';
+import '../../controllers/employee_shift_controller.dart';
 import '../../screens/employee_main_screen.dart';
 import 'contract_signing_screen.dart';
 import 'follow_up_scheduled_success_screen.dart';
@@ -46,7 +48,7 @@ class VisitDocumentationStepperScreen extends StatefulWidget {
 }
 
 class _VisitDocumentationStepperScreenState
-    extends State<VisitDocumentationStepperScreen> {
+    extends State<VisitDocumentationStepperScreen> with WidgetsBindingObserver {
   static const Color _green = Color(0xFF30913F);
   static const Color _greenSoftBg = Color(0xFFE8FCEB);
   static const Color _greenSoftBorder = Color(0xFFC6F2CD);
@@ -72,14 +74,54 @@ class _VisitDocumentationStepperScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final controller = Get.find<StoreVisitsController>();
     if (widget.visit.storeId != null && widget.visit.storeId! > 0) {
       controller.loadStoreContacts(widget.visit.storeId!);
+    }
+    _restoreSavedSessionIfMatching(controller);
+    controller.startDraftAutoSave(
+      stepProvider: () => _currentStep,
+      flowProvider: () => widget.flow.name,
+    );
+  }
+
+  Future<void> _restoreSavedSessionIfMatching(
+      StoreVisitsController controller) async {
+    final session = await controller.loadSavedVisitSession();
+    if (session == null) return;
+    if (session['visit_id']?.toString() != widget.visit.id) return;
+    controller.restoreSessionFields(session);
+    final savedStep = int.tryParse('${session['current_step'] ?? ''}');
+    final savedFlow = session['flow']?.toString();
+    if (savedStep != null &&
+        savedStep >= 1 &&
+        savedStep <= 5 &&
+        savedFlow == widget.flow.name &&
+        mounted) {
+      setState(() => _currentStep = savedStep);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (Get.isRegistered<StoreVisitsController>()) {
+        Get.find<StoreVisitsController>().saveActiveVisitDraft(
+          currentStep: _currentStep,
+          flowName: widget.flow.name,
+        );
+      }
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (Get.isRegistered<StoreVisitsController>()) {
+      Get.find<StoreVisitsController>().stopDraftAutoSave();
+    }
     _disposeCamera();
     super.dispose();
   }
@@ -462,8 +504,15 @@ class _VisitDocumentationStepperScreenState
       if (!mounted) return;
       if (ok) {
         final locale = Get.locale?.languageCode ?? 'ar';
-        final dateText = DateFormat('d MMM yyyy', locale).format(scheduled);
-        final timeText = _followUpTime!.format(context);
+        final dateText = DateFormat('d MMMM yyyy', locale).format(scheduled);
+        final period = _followUpTime!.period == DayPeriod.am
+            ? 'am_period'.tr
+            : 'pm_period'.tr;
+        final hour12 = _followUpTime!.hourOfPeriod == 0
+            ? 12
+            : _followUpTime!.hourOfPeriod;
+        final minStr = _followUpTime!.minute.toString().padLeft(2, '0');
+        final timeText = '$hour12:$minStr $period';
         Get.offAll(() => FollowUpScheduledSuccessScreen(
               storeName: updated.storeName,
               dateText: dateText,
@@ -489,6 +538,9 @@ class _VisitDocumentationStepperScreenState
       if (!mounted) return;
       if (ok) {
         controller.loadVisits();
+        if (Get.isRegistered<EmployeeShiftController>()) {
+          Get.find<EmployeeShiftController>().loadCurrentShift();
+        }
         Get.offAll(() => const EmployeeMainScreen());
       }
     } finally {
@@ -1057,33 +1109,113 @@ class _VisitDocumentationStepperScreenState
                   ),
                 ),
                 const SizedBox(height: 6),
-                Container(
-                  height: 50,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: inputBg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: TextField(
-                    controller: controller.crNumberController,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => controller.registerActivity(),
-                    style: TextStyle(
-                      fontFamily: 'Tajawal',
-                      fontSize: 15,
-                      color: headlineColor,
-                    ),
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      hintText: 'cr_number_hint'.tr,
-                      hintStyle: TextStyle(
-                        fontFamily: 'Tajawal',
-                        fontSize: 13,
-                        color: subColor,
+                Builder(builder: (_) {
+                  final rawCr = controller.crNumberController.text.trim();
+                  final digits = rawCr.replaceAll(RegExp(r'\D'), '');
+                  final hasInput = rawCr.isNotEmpty;
+                  final isValidCr = digits.length == 10;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: 50,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: inputBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: hasInput
+                              ? Border.all(
+                                  color: isValidCr
+                                      ? _green
+                                      : const Color(0xFFDC2626),
+                                  width: 1.2,
+                                )
+                              : null,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: controller.crNumberController,
+                                keyboardType: TextInputType.number,
+                                maxLength: 10,
+                                onChanged: (_) {
+                                  controller.registerActivity();
+                                  setState(() {});
+                                },
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 15,
+                                  color: headlineColor,
+                                ),
+                                decoration: InputDecoration(
+                                  counterText: '',
+                                  border: InputBorder.none,
+                                  hintText: 'cr_number_hint'.tr,
+                                  hintStyle: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13,
+                                    color: subColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'cr_scan_camera_tooltip'.tr,
+                              onPressed: () {
+                                CrScannerDialog.show(
+                                  context,
+                                  onCrDetected: (cr) {
+                                    controller.crNumberController.text = cr;
+                                    controller.registerActivity();
+                                    if (mounted) setState(() {});
+                                  },
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.document_scanner_outlined,
+                                color: _green,
+                                size: 22,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
+                      if (hasInput) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(
+                              isValidCr
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.error_outline_rounded,
+                              size: 15,
+                              color: isValidCr
+                                  ? _green
+                                  : const Color(0xFFDC2626),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                isValidCr
+                                    ? 'cr_valid_10_digits'.tr
+                                    : 'cr_must_be_10_digits'.tr,
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isValidCr
+                                      ? _green
+                                      : const Color(0xFFDC2626),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  );
+                }),
               ],
             ),
           ),

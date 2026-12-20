@@ -519,7 +519,7 @@ class _FollowUpTaskScreenState extends State<FollowUpTaskScreen> {
     final inputFill = isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8);
 
     final formattedDate = '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
-    final period = _selectedTime.period == DayPeriod.am ? 'AM' : 'PM';
+    final period = _selectedTime.period == DayPeriod.am ? 'am_period'.tr : 'pm_period'.tr;
     final hourOfPeriod = _selectedTime.hourOfPeriod == 0 ? 12 : _selectedTime.hourOfPeriod;
     final minuteStr = _selectedTime.minute.toString().padLeft(2, '0');
     final formattedTime = '$hourOfPeriod : $minuteStr $period';
