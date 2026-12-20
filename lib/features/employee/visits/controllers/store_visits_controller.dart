@@ -1437,6 +1437,7 @@ class StoreVisitsController extends GetxController {
       _selectedInterestStatus = visit.interestStatus!;
     }
     _selectedFollowUpDate = visit.nextFollowUpDate;
+    _selectedFollowUpTime = null;
     commitmentsController.text = visit.nextFollowUpCommitments ?? '';
 
     _isAutoExtended = visit.isExtended ||
@@ -1752,12 +1753,14 @@ class StoreVisitsController extends GetxController {
     final bool isDisqualifiedOrRejected = (_selectedPipelineStep == StorePipelineStep.rejected ||
         _selectedPipelineStep == StorePipelineStep.notQualified);
 
+    final bool hasExplicitFollowUpDate =
+        (_selectedFollowUpDate ?? baseVisit.nextFollowUpDate) != null;
     final bool isFollowUpNeeded = !isContractOfficiallyCompleted &&
-        !isDisqualifiedOrRejected &&
-        (_selectedPipelineStep == StorePipelineStep.gracePeriod ||
-            _selectedPipelineStep == StorePipelineStep.negotiating ||
-            _selectedPipelineStep == StorePipelineStep.interested ||
-            (_selectedFollowUpDate ?? baseVisit.nextFollowUpDate) != null);
+        (hasExplicitFollowUpDate ||
+            (!isDisqualifiedOrRejected &&
+                (_selectedPipelineStep == StorePipelineStep.gracePeriod ||
+                    _selectedPipelineStep == StorePipelineStep.negotiating ||
+                    _selectedPipelineStep == StorePipelineStep.interested)));
 
     // Outcome logic: qualified if contract signed and nafath verified, or minimum conditions met
     final bool isQualified = isContractOfficiallyCompleted ||
@@ -2026,6 +2029,8 @@ class StoreVisitsController extends GetxController {
     }
     _visitTimer?.cancel();
     _activeVisit = null;
+    _selectedFollowUpDate = null;
+    _selectedFollowUpTime = null;
     resetContactRefused();
     removeDraftById(updated.id);
     stopDraftAutoSave();
