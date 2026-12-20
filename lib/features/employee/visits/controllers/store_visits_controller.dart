@@ -994,6 +994,26 @@ class StoreVisitsController extends GetxController {
               _allVisits.add(StoreVisitModel.fromJson(Map<String, dynamic>.from(item)));
             }
           }
+          // Item #2: Cold-kill recovery after switching to WhatsApp — restore active in-progress visit,
+          // live elapsed timer, and locally saved draft fields automatically.
+          if (_activeVisit == null) {
+            final openVisit = _allVisits.firstWhereOrNull(
+              (v) => v.visitStatus == StoreVisitStatus.inProgress,
+            );
+            if (openVisit != null) {
+              _activeVisit = openVisit;
+              if (openVisit.startedAt != null) {
+                final diff = DateTime.now().difference(openVisit.startedAt!).inSeconds;
+                _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+              }
+              _startVisitTimer();
+              final savedSession = await loadSavedVisitSession();
+              if (savedSession != null &&
+                  savedSession['visit_id']?.toString() == openVisit.id) {
+                restoreSessionFields(savedSession);
+              }
+            }
+          }
           debugPrint('✅ [StoreVisitsController] Loaded ${_allVisits.length} visits successfully');
           isLoading = false;
           if (notify) update();

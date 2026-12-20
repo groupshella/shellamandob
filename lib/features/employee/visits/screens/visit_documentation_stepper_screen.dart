@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -380,7 +381,12 @@ class _VisitDocumentationStepperScreenState
     }
 
     if (widget.flow == VisitDocumentationFlow.full) {
-      if (_currentStep == 2) return true; // CR & branches optional
+      if (_currentStep == 2) {
+        // CR & branches optional; if CR is entered, must be exactly 10 digits (Damascus Item #9)
+        final crRaw = controller.crNumberController.text.trim();
+        final crDigits = crRaw.replaceAll(RegExp(r'\D'), '');
+        return crRaw.isEmpty || crDigits.length == 10;
+      }
       if (_currentStep == 3) {
         if (controller.contactRefused) {
           return controller.contactRefusedNotesController.text.trim().length >= 5;
@@ -1139,6 +1145,10 @@ class _VisitDocumentationStepperScreenState
                                 controller: controller.crNumberController,
                                 keyboardType: TextInputType.number,
                                 maxLength: 10,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(10),
+                                ],
                                 onChanged: (_) {
                                   controller.registerActivity();
                                   setState(() {});
