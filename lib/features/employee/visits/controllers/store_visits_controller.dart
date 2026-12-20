@@ -59,6 +59,23 @@ class StoreVisitsController extends GetxController {
         : 0;
   }
 
+  // Item 2: Allow closing visit when merchant refuses to share contact data
+  bool _contactRefused = false;
+  bool get contactRefused => _contactRefused;
+  final TextEditingController contactRefusedNotesController = TextEditingController();
+
+  void setContactRefused(bool refused) {
+    if (_contactRefused != refused) {
+      _contactRefused = refused;
+      update();
+    }
+  }
+
+  void resetContactRefused() {
+    _contactRefused = false;
+    contactRefusedNotesController.clear();
+  }
+
   // G05: Smart Analysis Feature Flag (defaults to disabled until management approval)
   bool _isSmartAnalysisEnabled = false;
   bool get isSmartAnalysisEnabled => _isSmartAnalysisEnabled;
@@ -793,6 +810,7 @@ class StoreVisitsController extends GetxController {
       storeNameController.text = visit.storeName;
       managerNameController.text = visit.managerName;
       phoneController.text = visit.phone;
+      resetContactRefused();
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
       _selectedPipelineStep = visit.pipelineStep;
@@ -862,10 +880,13 @@ class StoreVisitsController extends GetxController {
           );
           return true;
         } else {
-          // Server error / rejection (e.g. shift not active)
+          // Server error / rejection (e.g. shift not active or signboard photo required)
           final errorMsg = res.body?['message'] ?? 'يجب تسجيل الحضور وبدء الدوام الرسمي أولاً قبل بدء أي زيارة ميدانية.';
           _visitTimer?.cancel();
           _activeVisit = null;
+          if (index != -1) {
+            _allVisits[index] = visit;
+          }
           update();
           showCustomSnackBar(errorMsg.toString(), isError: true, showDuration: 4);
           return false;
@@ -882,6 +903,10 @@ class StoreVisitsController extends GetxController {
       debugPrint('❌ [StoreVisitsController] startVisit api error: $e');
       _visitTimer?.cancel();
       _activeVisit = null;
+      final rollbackIdx = _allVisits.indexWhere((v) => v.id == visit.id);
+      if (rollbackIdx != -1) {
+        _allVisits[rollbackIdx] = visit;
+      }
       update();
       showCustomSnackBar(
         'حدث خطأ غير متوقع أثناء بدء الزيارة. يرجى التأكد من تسجيل الدوام والمحاولة مرة أخرى.',
@@ -895,6 +920,7 @@ class StoreVisitsController extends GetxController {
   // Resume an existing in-progress visit
   void resumeVisit(StoreVisitModel visit) {
     _activeVisit = visit.copyWith(visitStatus: StoreVisitStatus.inProgress);
+    resetContactRefused();
     storeNameController.text = visit.storeName;
     managerNameController.text = visit.managerName;
     phoneController.text = visit.phone;
@@ -1331,6 +1357,11 @@ class StoreVisitsController extends GetxController {
     _activeVisit = null;
     update();
 
+    // Capture refusal flag before resetting for next visit
+    final bool wasContactRefused = _contactRefused;
+    final String capturedRefusalNotes = contactRefusedNotesController.text.trim();
+    resetContactRefused();
+
     // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
     final Position? closePos = await acquireFreshCloseVisitLocation();
 
@@ -1355,8 +1386,15 @@ class StoreVisitsController extends GetxController {
             'close_accuracy': closePos.accuracy,
           },
           'store_name': updated.storeName,
-          'manager_name': updated.managerName,
-          'phone': updated.phone,
+          'manager_name': wasContactRefused ? '' : updated.managerName,
+          'phone': wasContactRefused ? '' : updated.phone,
+          'contact_refused': wasContactRefused ? '1' : '0',
+          if (wasContactRefused)
+            'visit_notes': capturedRefusalNotes.isNotEmpty
+                ? capturedRefusalNotes
+                : ((updated.obstaclesNotes ?? '').trim().isNotEmpty
+                    ? (updated.obstaclesNotes ?? '').trim()
+                    : (updated.closingReason ?? '').trim()),
           'openings_count': updated.openingsCount,
           'cr_number': updated.crNumber,
           'decision_maker_name': updated.decisionMakerName,

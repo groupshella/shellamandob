@@ -4529,5 +4529,15 @@
   "issue_merchant_claim_token": "Issue Merchant Claim Token",
   "merchant_claim_token": "Merchant Claim Token",
   "complete_contracting": "Complete Contracting",
-  "store_contracted": "Store contracted successfully"
+  "store_contracted": "Store contracted successfully",
+  "merchant_refused_contact_data": "Merchant refused to share contact data",
+  "merchant_refused_contact_hint": "You can close this visit directly after adding brief visit notes describing what happened.",
+  "merchant_refused_notes_label": "Refusal Note",
+  "merchant_refused_notes_hint": "Briefly describe what happened during the visit...",
+  "merchant_refused_notes_required": "Please enter the refusal reason (at least 5 characters) before continuing.",
+  "activation_window_starts_on_launch": "The 30-day window starts once the neighborhood launches",
+  "visit_grades_title": "Three Visit Grades",
+  "visit_grade_successful": "Successful",
+  "visit_grade_effort": "Effort",
+  "visit_grade_uncounted": "Uncounted"
 }

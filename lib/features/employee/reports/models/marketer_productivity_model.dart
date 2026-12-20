@@ -1,7 +1,28 @@
+class VisitGradesBreakdown {
+  final int successful;
+  final int effort;
+  final int uncounted;
+
+  const VisitGradesBreakdown({
+    this.successful = 0,
+    this.effort = 0,
+    this.uncounted = 0,
+  });
+
+  factory VisitGradesBreakdown.fromJson(Map<String, dynamic> json) {
+    return VisitGradesBreakdown(
+      successful: (json['successful'] as num?)?.toInt() ?? 0,
+      effort: (json['effort'] as num?)?.toInt() ?? 0,
+      uncounted: (json['uncounted'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class DailyProductivityModel {
   final String date;
   final String dateFormatted;
   final ProductivityKpis kpis;
+  final VisitGradesBreakdown visitGrades;
   final DailyTargetInfo dailyTarget;
   final DailyTargetInfo monthlyStoresTarget;
   final DailyTargetInfo monthlyMarketersTarget;
@@ -13,6 +34,7 @@ class DailyProductivityModel {
     required this.date,
     required this.dateFormatted,
     required this.kpis,
+    this.visitGrades = const VisitGradesBreakdown(),
     required this.dailyTarget,
     required this.monthlyStoresTarget,
     required this.monthlyMarketersTarget,
@@ -26,6 +48,11 @@ class DailyProductivityModel {
       date: json['date']?.toString() ?? '',
       dateFormatted: json['date_formatted']?.toString() ?? '',
       kpis: ProductivityKpis.fromJson(json['kpis'] ?? {}),
+      visitGrades: json['visit_grades'] is Map
+          ? VisitGradesBreakdown.fromJson(Map<String, dynamic>.from(json['visit_grades']))
+          : VisitGradesBreakdown(
+              successful: ((json['kpis'] ?? {})['successful_visits'] as num?)?.toInt() ?? 0,
+            ),
       dailyTarget: DailyTargetInfo.fromJson(json['daily_target'] ?? {}),
       monthlyStoresTarget: DailyTargetInfo.fromJson(
         json['monthly_stores_target'] ?? {},

@@ -3,6 +3,9 @@ class ContractActivationModel {
   final String storeName;
   final String contractNumber;
   final DateTime? signedAt;
+  final DateTime? zoneLaunchDate;
+  final DateTime? windowStartsAt;
+  final bool windowStarted;
   final DateTime? expiresAt;
   final int elapsedDays;
   final int remainingDays;
@@ -24,6 +27,9 @@ class ContractActivationModel {
     required this.storeName,
     required this.contractNumber,
     this.signedAt,
+    this.zoneLaunchDate,
+    this.windowStartsAt,
+    this.windowStarted = true,
     this.expiresAt,
     required this.elapsedDays,
     required this.remainingDays,
@@ -55,6 +61,9 @@ class ContractActivationModel {
       storeName: json['store_name']?.toString() ?? '',
       contractNumber: json['contract_number']?.toString() ?? '',
       signedAt: json['signed_at'] != null ? DateTime.tryParse(json['signed_at'].toString()) : null,
+      zoneLaunchDate: json['zone_launch_date'] != null ? DateTime.tryParse(json['zone_launch_date'].toString()) : null,
+      windowStartsAt: json['window_starts_at'] != null ? DateTime.tryParse(json['window_starts_at'].toString()) : null,
+      windowStarted: json['window_started'] == null ? true : (json['window_started'] == true || json['window_started'] == 1),
       expiresAt: json['expires_at'] != null ? DateTime.tryParse(json['expires_at'].toString()) : null,
       elapsedDays: json['elapsed_days'] is int ? json['elapsed_days'] : int.tryParse(json['elapsed_days']?.toString() ?? '0') ?? 0,
       remainingDays: json['remaining_days'] is int ? json['remaining_days'] : int.tryParse(json['remaining_days']?.toString() ?? '0') ?? 0,

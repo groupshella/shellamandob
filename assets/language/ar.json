@@ -4529,5 +4529,15 @@
   "issue_merchant_claim_token": "إصدار رمز استلام التاجر",
   "merchant_claim_token": "رمز استلام التاجر",
   "complete_contracting": "إتمام التعاقد",
-  "store_contracted": "تم التعاقد وتفعيل المتجر بنجاح"
+  "store_contracted": "تم التعاقد وتفعيل المتجر بنجاح",
+  "merchant_refused_contact_data": "التاجر رفض إعطاء بياناته",
+  "merchant_refused_contact_hint": "يمكنك إغلاق الزيارة مباشرة بعد كتابة ملاحظة مختصرة عما حدث أثناء الزيارة.",
+  "merchant_refused_notes_label": "ملاحظة سبب الرفض",
+  "merchant_refused_notes_hint": "اكتب باختصار ما حدث أثناء الزيارة...",
+  "merchant_refused_notes_required": "يرجى كتابة سبب رفض التاجر (5 أحرف على الأقل) قبل المتابعة.",
+  "activation_window_starts_on_launch": "تبدأ مهلة الـ 30 يوماً عند افتتاح الحي",
+  "visit_grades_title": "درجات الزيارات الثلاث",
+  "visit_grade_successful": "زيارة ناجحة",
+  "visit_grade_effort": "زيارة جهد",
+  "visit_grade_uncounted": "غير محتسبة"
 }
