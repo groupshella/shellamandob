@@ -6,8 +6,10 @@ import '../../../../common/controllers/theme_controller.dart';
 import '../../../../core/widgets/skeleton_loading_widgets.dart';
 import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
+import '../../controllers/employee_shift_controller.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_visit_model.dart';
+import 'follow_up_scheduled_success_screen.dart';
 
 /// Submit Visit Summary Screen matching Figma (9905:30349 & 9944:99720):
 /// 1. ملخص الوقت
@@ -139,15 +141,30 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
     }
   }
 
+  String _localizedRoleLabel(String? rawRole) {
+    final clean = (rawRole ?? '').trim().toLowerCase();
+    if (clean.isEmpty) return 'store_owner_role'.tr;
+    final key = clean == 'manager' ? 'role_branch_manager' : 'role_$clean';
+    final translated = key.tr;
+    return translated == key ? rawRole!.trim() : translated;
+  }
+
   Future<void> _submitToSupervisor() async {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
 
     try {
+      bool ok = true;
       if (Get.isRegistered<StoreVisitsController>()) {
         final ctrl = Get.find<StoreVisitsController>();
-        await ctrl.submitAndFinishVisit(targetVisit: widget.visit);
+        ok = await ctrl.submitAndFinishVisit(targetVisit: widget.visit);
+        if (!ok) {
+          return;
+        }
         await ctrl.loadVisits();
+      }
+      if (Get.isRegistered<EmployeeShiftController>()) {
+        Get.find<EmployeeShiftController>().loadCurrentShift();
       }
 
       Get.snackbar(
@@ -159,6 +176,20 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
         margin: const EdgeInsets.all(16),
         duration: const Duration(seconds: 3),
       );
+
+      if (widget.visit.nextFollowUpDate != null) {
+        final lang = Get.locale?.languageCode ?? 'ar';
+        final dt = widget.visit.nextFollowUpDate!;
+        final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+        final minStr = dt.minute.toString().padLeft(2, '0');
+        final period = dt.hour < 12 ? 'am_period'.tr : 'pm_period'.tr;
+        Get.offAll(() => FollowUpScheduledSuccessScreen(
+              storeName: widget.visit.storeName,
+              dateText: DateFormat('d MMMM y', lang).format(dt),
+              timeText: '$hour12:$minStr $period',
+            ));
+        return;
+      }
 
       if (Get.isRegistered<EmployeeNavigationController>()) {
         Get.find<EmployeeNavigationController>().changeIndex(2);
@@ -504,9 +535,10 @@ class _SubmitVisitSummaryScreenState extends State<SubmitVisitSummaryScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: _buildBadgeRow(
                             label: 'store_role_label'.tr,
-                            value: primaryContact?.role ??
-                                widget.visit.interviewedPersonRole ??
-                                'store_owner_role'.tr,
+                            value: _localizedRoleLabel(
+                              primaryContact?.role ??
+                                  widget.visit.interviewedPersonRole,
+                            ),
                             subText: subText,
                             bg: isDark
                                 ? const Color(0xFF132D1B)

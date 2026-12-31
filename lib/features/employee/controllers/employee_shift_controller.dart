@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
@@ -27,6 +28,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
   int? currentZoneId;
   bool isLoading = false;
   bool hasLoadedOnce = false;
+  bool _hasServerShiftTruth = false;
 
   Map<String, dynamic>? shiftAlertsData;
   bool isAlertsLoading = false;
@@ -34,6 +36,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
   Timer? _tickerTimer;
   Timer? _pollingTimer;
   Timer? _locationPingTimer;
+  bool _isSendingLocationPing = false;
 
   MarketerShiftService get _service {
     if (Get.isRegistered<MarketerShiftService>()) {
@@ -42,15 +45,79 @@ class EmployeeShiftController extends GetxController implements GetxService {
     return Get.put(MarketerShiftService(apiClient: Get.find()));
   }
 
+  static const String _shiftOfflineCacheKey = 'shella_last_shift_cache_v1';
+
   @override
   void onInit() {
     super.onInit();
+    _restoreCachedShiftForOfflineBoot();
     loadCurrentShift();
     loadShiftAlerts();
     // Ping as soon as the app is open, regardless of shift state, so the
     // admin dashboard can show every marketer who has the app open right
     // now (colored red/"stopped" until they actually start a shift).
     _startLocationPing();
+  }
+
+  Future<void> _restoreCachedShiftForOfflineBoot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_shiftOfflineCacheKey);
+      if (raw == null || raw.isEmpty) return;
+      final map = jsonDecode(raw);
+      if (map is! Map) return;
+      // Only restore if shift has not already been loaded from live server truth
+      if (_hasServerShiftTruth) return;
+      final cachedDate = map['date']?.toString() ?? '';
+      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      if (cachedDate != today) return;
+
+      final statusStr = map['status']?.toString() ?? 'notStarted';
+      ShiftStatus st = ShiftStatus.notStarted;
+      if (statusStr == 'active') {
+        st = ShiftStatus.active;
+      } else if (statusStr == 'onBreak') {
+        st = ShiftStatus.onBreak;
+      }
+      if (st == ShiftStatus.notStarted) return;
+
+      currentShiftId = map['shift_id'] is int ? map['shift_id'] as int : int.tryParse('${map['shift_id'] ?? ''}');
+      currentZoneId = map['zone_id'] is int ? map['zone_id'] as int : int.tryParse('${map['zone_id'] ?? ''}');
+      _shiftModel = _shiftModel.copyWith(
+        status: st,
+        employeeName: (map['employee_name'] ?? _shiftModel.employeeName).toString(),
+        startTimeText: (map['start_time_text'] ?? _shiftModel.startTimeText).toString(),
+        actualWorkSeconds: int.tryParse('${map['actual_work_seconds'] ?? 0}') ?? 0,
+        dailyTargetVisits: int.tryParse('${map['daily_target_visits'] ?? 8}') ?? 8,
+        completedVisits: int.tryParse('${map['completed_visits'] ?? 0}') ?? 0,
+      );
+      _startTimer();
+      update();
+    } catch (_) {}
+  }
+
+  Future<void> _persistShiftForOfflineBoot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_shiftModel.status == ShiftStatus.notStarted) {
+        await prefs.remove(_shiftOfflineCacheKey);
+        return;
+      }
+      await prefs.setString(
+        _shiftOfflineCacheKey,
+        jsonEncode({
+          'date': DateFormat('yyyy-MM-dd').format(DateTime.now()),
+          'status': _shiftModel.status.name,
+          'shift_id': currentShiftId,
+          'zone_id': currentZoneId,
+          'employee_name': _shiftModel.employeeName,
+          'start_time_text': _shiftModel.startTimeText,
+          'actual_work_seconds': _shiftModel.actualWorkSeconds,
+          'daily_target_visits': _shiftModel.dailyTargetVisits,
+          'completed_visits': _shiftModel.completedVisits,
+        }),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -64,6 +131,8 @@ class EmployeeShiftController extends GetxController implements GetxService {
   /// Live location tracking (G08): high-accuracy 20s sampling with persistent
   /// local offline queue, accuracy validation, and chronological flush.
   Future<void> _sendLocationPingOnce() async {
+    if (_isSendingLocationPing) return;
+    _isSendingLocationPing = true;
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -97,20 +166,25 @@ class EmployeeShiftController extends GetxController implements GetxService {
         heading: pos.heading,
         recordedAt: pos.timestamp,
       );
-      await queue.flush((ping) async {
-        final res = await _service.pingLocation(
-          lat: (ping['lat'] as num).toDouble(),
-          lng: (ping['lng'] as num).toDouble(),
-          accuracy: (ping['accuracy'] as num?)?.toDouble(),
-          speed: (ping['speed'] as num?)?.toDouble(),
-          heading: (ping['heading'] as num?)?.toDouble(),
-          recordedAt: ping['recorded_at']?.toString(),
-          pingId: ping['ping_id']?.toString(),
-        );
-        return res.statusCode == 200 || res.statusCode == 201;
-      });
+      await queue.flush(
+        (ping) async {
+          final res = await _service.pingLocation(
+            lat: (ping['lat'] as num).toDouble(),
+            lng: (ping['lng'] as num).toDouble(),
+            accuracy: (ping['accuracy'] as num?)?.toDouble(),
+            speed: (ping['speed'] as num?)?.toDouble(),
+            heading: (ping['heading'] as num?)?.toDouble(),
+            recordedAt: ping['recorded_at']?.toString(),
+            pingId: ping['ping_id']?.toString(),
+          );
+          return res.statusCode == 200 || res.statusCode == 201;
+        },
+        maxPerBatch: 3,
+      );
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] location ping error: $e');
+    } finally {
+      _isSendingLocationPing = false;
     }
   }
 
@@ -126,6 +200,9 @@ class EmployeeShiftController extends GetxController implements GetxService {
     try {
       final res = await _service.getCurrentShift();
       if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
+        final bool wasFirstServerTruth = !_hasServerShiftTruth;
+        final ShiftStatus prevStatus = _shiftModel.status;
+        _hasServerShiftTruth = true;
         final data = res.body['data'];
 
         // Handle nested shift object or root data
@@ -309,12 +386,19 @@ class EmployeeShiftController extends GetxController implements GetxService {
           _stopPolling();
           _tickerTimer?.cancel();
         }
+        _persistShiftForOfflineBoot();
 
-        if (notify) update();
+        if (notify || wasFirstServerTruth || prevStatus != mappedStatus) {
+          update();
+        }
       }
     } catch (e) {
       debugPrint('❌ [EmployeeShiftController] loadCurrentShift error: $e');
     } finally {
+      // ApiClient returns statusCode=1 without throwing when offline; keep polling alive until server truth arrives
+      if (!_hasServerShiftTruth) {
+        _startPolling();
+      }
       if (!hasLoadedOnce) {
         hasLoadedOnce = true;
         if (notify) update();
@@ -324,7 +408,7 @@ class EmployeeShiftController extends GetxController implements GetxService {
 
   /// Polling server every 12 seconds as specified in API contract (Page 2)
   void _startPolling() {
-    _pollingTimer?.cancel();
+    if (_pollingTimer?.isActive == true) return;
     _pollingTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       loadCurrentShift(notify: false);
     });

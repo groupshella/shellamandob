@@ -853,6 +853,9 @@ class RouteHelper {
   ];
 
   static bool _shouldBypassAddressCheck() {
+    if (AppConstants.isMarketerApp) {
+      return true;
+    }
     // Check if we're navigating to order details with bypass parameter
     return Get.parameters['bypass'] == 'true';
   }

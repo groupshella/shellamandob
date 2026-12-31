@@ -10,10 +10,8 @@ import 'package:sixam_mart/features/marketer/screens/marketer_pending_screen.dar
 import 'package:sixam_mart/features/marketer/screens/marketer_freelance_offer_screen.dart';
 
 /// In-app "Coupon Marketer" entry screen.
-/// Dynamically renders:
-///   none / rejected -> MarketerIntroScreen (Figma 8433:84426)
-///   pending         -> MarketerPendingScreen (Figma 6321:65096)
-///   approved        -> MarketerDashboardScreen (Figma 8436:85415)
+/// Supports notification deep-link arguments:
+///   {'open_withdrawals': true, 'withdraw_request_id': int?, 'from_notification': bool?}
 class MarketerScreen extends StatefulWidget {
   const MarketerScreen({super.key});
 
@@ -22,12 +20,31 @@ class MarketerScreen extends StatefulWidget {
 }
 
 class _MarketerScreenState extends State<MarketerScreen> {
+  bool _openWithdrawals = false;
+  int? _targetWithdrawRequestId;
+  bool _withdrawalsLoadedForDeepLink = false;
+
   @override
   void initState() {
     super.initState();
+    final args = Get.arguments;
+    if (args is Map) {
+      _openWithdrawals = args['open_withdrawals'] == true;
+      final rawId = args['withdraw_request_id'];
+      if (rawId is int) {
+        _targetWithdrawRequestId = rawId;
+      } else if (rawId != null) {
+        _targetWithdrawRequestId = int.tryParse(rawId.toString());
+      }
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        Get.find<MarketerController>().loadDashboard();
+      if (!mounted) return;
+      final ctrl = Get.find<MarketerController>();
+      ctrl.loadDashboard();
+      if (_openWithdrawals && !_withdrawalsLoadedForDeepLink) {
+        _withdrawalsLoadedForDeepLink = true;
+        ctrl.loadWithdrawals();
       }
     });
   }
@@ -55,7 +72,16 @@ class _MarketerScreenState extends State<MarketerScreen> {
             if (controller.isGrowthSpecialist) {
               return const EmployeeMainScreen();
             }
-            return const MarketerMainScreen();
+            return MarketerMainScreen(
+              initialIndex: _openWithdrawals ? 2 : 0,
+              openWithdrawalsOnLoad: _openWithdrawals,
+              initialWithdrawRequestId: _targetWithdrawRequestId,
+              key: ValueKey<String>(
+                _openWithdrawals
+                    ? 'marketer_main_wd_${_targetWithdrawRequestId ?? 0}'
+                    : 'marketer_main_home',
+              ),
+            );
           case 'suspended':
           case 'frozen':
           case 'deactivate':

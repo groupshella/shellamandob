@@ -13,6 +13,7 @@ import 'package:sixam_mart/features/employee/visits/controllers/store_visits_con
 import 'package:sixam_mart/features/language/controllers/language_controller.dart';
 import 'package:sixam_mart/features/marketer/controllers/marketer_controller.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
+import 'package:sixam_mart/features/splash/controllers/splash_controller.dart';
 import 'package:sixam_mart/features/profile/screens/language_select_screen.dart';
 import 'package:sixam_mart/helper/auth_helper.dart';
 import 'package:sixam_mart/helper/route_helper.dart';
@@ -1231,7 +1232,21 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
   }
 
   void _launchHelpSupport() async {
-    final Uri url = Uri.parse('https://wa.me/966500000000');
+    String rawPhone = '';
+    if (Get.isRegistered<SplashController>()) {
+      rawPhone = Get.find<SplashController>().configModel?.phone ?? '';
+    }
+    var clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+    if (clean.startsWith('05')) {
+      clean = '966${clean.substring(1)}';
+    } else if (clean.startsWith('5') && clean.length == 9) {
+      clean = '966$clean';
+    }
+    if (clean.isEmpty) {
+      showCustomSnackBar('support_phone_unavailable'.tr, isError: true);
+      return;
+    }
+    final Uri url = Uri.parse('https://wa.me/$clean');
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
     }

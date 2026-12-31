@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
 import 'package:sixam_mart/features/marketer/controllers/marketer_controller.dart';
+import 'package:sixam_mart/features/marketer/helpers/saudi_iban_validator.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 
 /// Modal Bottom Sheet for Bank Transfer matching Figma node 9632:35339 ("التحويل البنكي")
@@ -70,7 +71,6 @@ class _MarketerBankTransferSheetState extends State<MarketerBankTransferSheet> {
         _accountHolderController.text = fullName;
       }
     }
-    _bankNameController.text = _popularBanks.first;
     _loadSavedWithdrawalInfo();
   }
 
@@ -133,8 +133,26 @@ class _MarketerBankTransferSheetState extends State<MarketerBankTransferSheet> {
   String get _cleanIbanDigits => _ibanController.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
   bool get _isIbanInvalid {
     if (_ibanController.text.trim().isEmpty) return false;
-    final full = _cleanIbanDigits.startsWith('SA') ? _cleanIbanDigits : 'SA$_cleanIbanDigits';
-    return !RegExp(r'^SA[0-9]{22}$').hasMatch(full) && !RegExp(r'^[A-Z]{2}[0-9A-Z]{13,32}$').hasMatch(full);
+    return !SaudiIbanValidator.isValidSaudiFormat(_cleanIbanDigits) ||
+        !SaudiIbanValidator.hasValidChecksum(_cleanIbanDigits);
+  }
+
+  bool get _isBankIbanMismatch {
+    if (_ibanController.text.trim().isEmpty || _bankNameController.text.trim().isEmpty) {
+      return false;
+    }
+    return SaudiIbanValidator.isBankMismatch(_cleanIbanDigits, _bankNameController.text);
+  }
+
+  void _onIbanChanged(String value) {
+    final detectedBank = SaudiIbanValidator.resolveArabicBankName(value);
+    if (detectedBank != null) {
+      if (!_popularBanks.contains(detectedBank)) {
+        _popularBanks.insert(0, detectedBank);
+      }
+      _bankNameController.text = detectedBank;
+    }
+    setState(() {});
   }
 
   Future<void> _submit() async {
@@ -147,16 +165,25 @@ class _MarketerBankTransferSheetState extends State<MarketerBankTransferSheet> {
       showCustomSnackBar('${'insufficient_balance'.tr} (${_withdrawableBalance.toStringAsFixed(2)})');
       return;
     }
+    if (_ibanController.text.trim().isEmpty || _isIbanInvalid) {
+      showCustomSnackBar('invalid_iban_warning'.tr);
+      return;
+    }
     if (_bankNameController.text.trim().isEmpty) {
-      showCustomSnackBar('bank_name_label'.tr);
+      final detectedBank = SaudiIbanValidator.resolveArabicBankName(_cleanIbanDigits);
+      if (detectedBank != null) {
+        _bankNameController.text = detectedBank;
+      } else {
+        showCustomSnackBar('select_bank_placeholder'.tr);
+        return;
+      }
+    }
+    if (_isBankIbanMismatch) {
+      showCustomSnackBar('iban_bank_mismatch_warning'.tr, isError: true);
       return;
     }
     if (_accountHolderController.text.trim().isEmpty) {
       showCustomSnackBar('account_holder_name_label'.tr);
-      return;
-    }
-    if (_ibanController.text.trim().isEmpty || _isIbanInvalid) {
-      showCustomSnackBar('invalid_iban_warning'.tr);
       return;
     }
 
@@ -478,7 +505,7 @@ class _MarketerBankTransferSheetState extends State<MarketerBankTransferSheet> {
                             controller: _ibanController,
                             focusNode: _ibanFocus,
                             keyboardType: TextInputType.text,
-                            onChanged: (_) => setState(() {}),
+                            onChanged: _onIbanChanged,
                             style: TextStyle(
                               fontFamily: 'Tajawal',
                               fontSize: 14,

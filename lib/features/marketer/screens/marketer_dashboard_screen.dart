@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sixam_mart/features/auth/controllers/auth_controller.dart';
 import 'package:sixam_mart/features/marketer/controllers/marketer_controller.dart';
 import 'package:sixam_mart/features/marketer/screens/marketer_commissions_screen.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_header.dart';
@@ -17,13 +18,53 @@ import 'package:sixam_mart/features/employee/network/screens/add_driver_lead_scr
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_bank_transfer_sheet.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_pending_balance_sheet.dart';
+import 'package:sixam_mart/features/notification/controllers/notification_controller.dart';
+import 'package:sixam_mart/helper/route_helper.dart';
 
-class MarketerDashboardScreen extends StatelessWidget {
+class MarketerDashboardScreen extends StatefulWidget {
   final bool isRoot;
   const MarketerDashboardScreen({super.key, this.isRoot = false});
 
+  @override
+  State<MarketerDashboardScreen> createState() => _MarketerDashboardScreenState();
+}
+
+class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
+    with WidgetsBindingObserver {
   static const Color _primaryGreen = Color(0xFF30913F);
   static const Color _darkText = Color(0xFF111B18);
+
+  bool get isRoot => widget.isRoot;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshUnreadCount();
+      if (Get.isRegistered<AuthController>() && Get.find<AuthController>().isLoggedIn()) {
+        Get.find<AuthController>().updateToken();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshUnreadCount();
+    }
+  }
+
+  Future<void> _refreshUnreadCount() async {
+    if (!mounted || !Get.isRegistered<NotificationController>()) return;
+    await Get.find<NotificationController>().getNotificationList(true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +129,12 @@ class MarketerDashboardScreen extends StatelessWidget {
                   }
                   return RefreshIndicator(
                     color: _primaryGreen,
-                    onRefresh: c.loadDashboard,
+                    onRefresh: () async {
+                      await Future.wait([
+                        c.loadDashboard(),
+                        _refreshUnreadCount(),
+                      ]);
+                    },
                     child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(16, 10, 16, isRoot ? 108 : 24),
                       child: Column(
@@ -140,47 +186,128 @@ class MarketerDashboardScreen extends StatelessWidget {
             ? '${user.fName ?? ''} ${user.lName ?? ''}'.trim()
             : '';
 
-        // Figma 10055:48676 — Clean right-aligned greeting + subtitle (no avatar circle, no bell).
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
           color: isDark ? const Color(0xFF121418) : Colors.white,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                name.isNotEmpty
-                    ? '${'welcome_greeting'.tr} $name'
-                    : 'voucher_marketer'.tr,
-                style: TextStyle(
-                  fontFamily: 'Tajawal',
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  height: 1.4,
-                  color: isDark ? Colors.white : _darkText,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name.isNotEmpty
+                          ? '${'welcome_greeting'.tr} $name'
+                          : 'voucher_marketer'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                        color: isDark ? Colors.white : _darkText,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'ready_to_start_day'.tr,
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
+                        color: isDark
+                            ? const Color(0xFF9CA3AF)
+                            : const Color(0xFF555555),
+                      ),
+                    ),
+                  ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 2),
-              Text(
-                'ready_to_start_day'.tr,
-                style: TextStyle(
-                  fontFamily: 'Tajawal',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  height: 1.2,
-                  color: isDark
-                      ? const Color(0xFF9CA3AF)
-                      : const Color(0xFF555555),
-                ),
-              ),
+              const SizedBox(width: 8),
+              _buildNotificationBell(context, isDark),
             ],
           ),
         );
       },
     );
+  }
+
+  Widget _buildNotificationBell(BuildContext context, bool isDark) {
+    if (!Get.isRegistered<NotificationController>()) {
+      return IconButton(
+        key: const Key('marketer_notification_bell'),
+        onPressed: () => Get.toNamed<void>(RouteHelper.getNotificationRoute()),
+        icon: Icon(
+          IconlyLight.notification,
+          size: 24,
+          color: isDark ? Colors.white : _darkText,
+        ),
+      );
+    }
+
+    final notifCtrl = Get.find<NotificationController>();
+    return Obx(() {
+      final count = notifCtrl.unreadCount.value;
+      final badgeLabel = count > 99 ? '99+' : '$count';
+
+      return Material(
+        color: isDark ? const Color(0xFF1C2028) : const Color(0xFFF6F5F8),
+        shape: const CircleBorder(),
+        child: InkWell(
+          key: const Key('marketer_notification_bell'),
+          customBorder: const CircleBorder(),
+          onTap: () {
+            Get.toNamed<void>(RouteHelper.getNotificationRoute())
+                ?.then((_) => _refreshUnreadCount());
+          },
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  IconlyLight.notification,
+                  size: 22,
+                  color: isDark ? Colors.white : _darkText,
+                ),
+                if (count > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      key: const Key('marketer_notification_badge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE53935),
+                        shape: BoxShape.rectangle,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                      child: Center(
+                        child: Text(
+                          badgeLabel,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   Widget _buildAddDriverCard(BuildContext context, bool isDark) {

@@ -49,8 +49,9 @@ class AuthRepository implements AuthRepositoryInterface {
         final int? zoneId =
             AddressHelper.getUserAddressFromSharedPref()?.zoneId;
         if (zoneId != null) {
-          await FirebaseMessaging.instance
-              .unsubscribeFromTopic('zone_${zoneId}_customer');
+          await FirebaseMessaging.instance.unsubscribeFromTopic(
+            'zone_${zoneId}_customer',
+          );
         }
       }
     } catch (_) {}
@@ -84,16 +85,19 @@ class AuthRepository implements AuthRepositoryInterface {
     debugPrint('- url/path: $fullUrl (path: $path)');
     debugPrint('- body: ${_profileNotificationRawBody(body)}');
     debugPrint(
-        '- query params: ${queryParameters == null || queryParameters.isEmpty ? '(none)' : _profileNotificationRawBody(queryParameters)}');
+      '- query params: ${queryParameters == null || queryParameters.isEmpty ? '(none)' : _profileNotificationRawBody(queryParameters)}',
+    );
     debugPrint(
-        '- toggle: requestedNotificationActive=$requestedNotificationActive, previousSharedPrefNotification=$previousNotificationPref');
+      '- toggle: requestedNotificationActive=$requestedNotificationActive, previousSharedPrefNotification=$previousNotificationPref',
+    );
   }
 
   static void _logProfileNotificationResponse(Response response) {
     debugPrint('[ProfileNotification][RESPONSE]');
     debugPrint('- status code: ${response.statusCode}');
     debugPrint(
-        '- raw response body: ${_profileNotificationRawBody(response.body ?? response.bodyString)}');
+      '- raw response body: ${_profileNotificationRawBody(response.body ?? response.bodyString)}',
+    );
   }
 
   static void _logProfileNotificationErrorFromResponse({
@@ -104,7 +108,8 @@ class AuthRepository implements AuthRepositoryInterface {
     debugPrint('[ProfileNotification][ERROR]');
     debugPrint('- status code: ${response.statusCode}');
     debugPrint(
-        '- raw error response body: ${_profileNotificationRawBody(response.body ?? response.bodyString)}');
+      '- raw error response body: ${_profileNotificationRawBody(response.body ?? response.bodyString)}',
+    );
     debugPrint('- endpoint path: $path');
     debugPrint('- request body: ${_profileNotificationRawBody(requestBody)}');
   }
@@ -118,7 +123,8 @@ class AuthRepository implements AuthRepositoryInterface {
     if (error is dio_pkg.DioException) {
       debugPrint('- status code: ${error.response?.statusCode}');
       debugPrint(
-          '- raw error response body: ${_profileNotificationRawBody(error.response?.data)}');
+        '- raw error response body: ${_profileNotificationRawBody(error.response?.data)}',
+      );
     } else {
       debugPrint('- status code: (no response)');
       debugPrint('- raw error response body: (none)');
@@ -137,8 +143,9 @@ class AuthRepository implements AuthRepositoryInterface {
     if (guestId.isEmpty) {
       return false;
     }
-    final List<String>? cachedCart =
-        sharedPreferences.getStringList(AppConstants.cartList);
+    final List<String>? cachedCart = sharedPreferences.getStringList(
+      AppConstants.cartList,
+    );
     if (cachedCart == null || cachedCart.isEmpty) {
       return false;
     }
@@ -210,12 +217,11 @@ class AuthRepository implements AuthRepositoryInterface {
   }
 
   @override
-  Future<Response> verifyLoginOtp(
-      {required String phone, required String otp}) async {
-    final Map<String, String> data = {
-      'phone': phone,
-      'otp': otp,
-    };
+  Future<Response> verifyLoginOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final Map<String, String> data = {'phone': phone, 'otp': otp};
     return await apiClient.postData(
       AppConstants.verifyLoginOtpUri,
       data,
@@ -227,16 +233,16 @@ class AuthRepository implements AuthRepositoryInterface {
 
   @override
   Future<Response> sendOtpV2({required String phone}) async {
-    return await apiClient.postData(
-      AppConstants.sendOtpV2Uri,
-      {'phone': phone},
-      handleError: false,
-    );
+    return await apiClient.postData(AppConstants.sendOtpV2Uri, {
+      'phone': phone,
+    }, handleError: false);
   }
 
   @override
-  Future<Response> verifyOtpV2(
-      {required String phone, required String otp}) async {
+  Future<Response> verifyOtpV2({
+    required String phone,
+    required String otp,
+  }) async {
     final Map<String, dynamic> data = {'phone': phone, 'otp': otp};
     final String guestId = getSharedPrefGuestId();
     if (_shouldAttachGuestId(guestId)) {
@@ -286,29 +292,37 @@ class AuthRepository implements AuthRepositoryInterface {
   }
 
   @override
-  Future<Response> otpLogin(
-      {required String phone,
-      required String otp,
-      required String loginType,
-      required String verified}) async {
+  Future<Response> otpLogin({
+    required String phone,
+    required String otp,
+    required String loginType,
+    required String verified,
+  }) async {
     final Map<String, String> data = {'phone': phone};
     if (otp.isNotEmpty) {
       data.addAll({'otp': otp});
-      return await apiClient.postData(AppConstants.verifyPhoneUri, data,
-          handleError: false);
+      return await apiClient.postData(
+        AppConstants.verifyPhoneUri,
+        data,
+        handleError: false,
+      );
     }
-    return await apiClient.postData(AppConstants.resendOtpUri, data,
-        handleError: false);
+    return await apiClient.postData(
+      AppConstants.resendOtpUri,
+      data,
+      handleError: false,
+    );
   }
 
   @override
   Future<Response> resend_Otp({required String phone}) async {
-    final Map<String, String> data = {
-      'phone': phone,
-    };
+    final Map<String, String> data = {'phone': phone};
 
-    return await apiClient.postData(AppConstants.resendOtpUri, data,
-        handleError: false);
+    return await apiClient.postData(
+      AppConstants.resendOtpUri,
+      data,
+      handleError: false,
+    );
   }
 
   @override
@@ -316,8 +330,10 @@ class AuthRepository implements AuthRepositoryInterface {
     ResponseModel? responseModel;
 
     final String? deviceToken = await saveDeviceToken();
-    final Response response = await apiClient
-        .postData(AppConstants.guestLoginUri, {'fcm_token': deviceToken});
+    final Response response = await apiClient.postData(
+      AppConstants.guestLoginUri,
+      {'fcm_token': deviceToken},
+    );
 
     if (response.statusCode == 200 && response.body != null) {
       final String guestId = response.body['guest_id'].toString();
@@ -329,7 +345,8 @@ class AuthRepository implements AuthRepositoryInterface {
       final String storedGuestId = getSharedPrefGuestId();
 
       debugPrint(
-          '\x1B[34m     guest_id from SharedPreferences: $storedGuestId     \x1B[0m');
+        '\x1B[34m     guest_id from SharedPreferences: $storedGuestId     \x1B[0m',
+      );
 
       responseModel = ResponseModel(true, guestId);
     } else {
@@ -340,12 +357,13 @@ class AuthRepository implements AuthRepositoryInterface {
   }
 
   @override
-  Future<Response> updatePersonalInfo(
-      {required String name,
-      required String? phone,
-      required String loginType,
-      required String? email,
-      required String? referCode}) async {
+  Future<Response> updatePersonalInfo({
+    required String name,
+    required String? phone,
+    required String loginType,
+    required String? email,
+    required String? referCode,
+  }) async {
     final Map<String, String> data = {
       'login_type': loginType,
       'name': name,
@@ -357,18 +375,22 @@ class AuthRepository implements AuthRepositoryInterface {
     if (email != null && email.isNotEmpty) {
       data.addAll({'email': email});
     }
-    return await apiClient.postData(AppConstants.personalInformationUri, data,
-        handleError: false);
+    return await apiClient.postData(
+      AppConstants.personalInformationUri,
+      data,
+      handleError: false,
+    );
   }
 
-/*  @override
+  /*  @override
   Future<Response> loginWithSocialMedia(SocialLogInBody socialLogInBody, int timeout) async {
     return await apiClient.postData(AppConstants.socialLoginUri, socialLogInBody.toJson(), timeout: timeout);
   }*/
 
   @override
   Future<Response> loginWithSocialMedia(
-      SocialLogInBody socialLogInModel) async {
+    SocialLogInBody socialLogInModel,
+  ) async {
     final String guestId = getSharedPrefGuestId();
     final Map<String, dynamic> data = socialLogInModel.toJson();
     if (_shouldAttachGuestId(guestId)) {
@@ -390,8 +412,9 @@ class AuthRepository implements AuthRepositoryInterface {
       final rawAddress = sharedPreferences.getString(AppConstants.userAddress);
       if (rawAddress != null && rawAddress.isNotEmpty) {
         final dynamic decodedJson = jsonDecode(rawAddress);
-        addressModel =
-            AddressModel.fromJson(decodedJson as Map<String, dynamic>);
+        addressModel = AddressModel.fromJson(
+          decodedJson as Map<String, dynamic>,
+        );
       }
     } else {
       addressModel = AddressHelper.getUserAddressFromSharedPref();
@@ -412,7 +435,8 @@ class AuthRepository implements AuthRepositoryInterface {
     if (kDebugMode) {
       final isJWT = token.contains('.');
       debugPrint(
-          '🔐 Token and headers updated IMMEDIATELY: ${isJWT ? "JWT" : "Passport"} token');
+        '🔐 Token and headers updated IMMEDIATELY: ${isJWT ? "JWT" : "Passport"} token',
+      );
       debugPrint('✅ Headers updated before async storage operations');
     }
 
@@ -422,7 +446,8 @@ class AuthRepository implements AuthRepositoryInterface {
     if (!secureSaveSuccess) {
       if (kDebugMode) {
         debugPrint(
-            '❌ Failed to save token securely, falling back to legacy storage');
+          '❌ Failed to save token securely, falling back to legacy storage',
+        );
       }
       // Fallback to legacy storage for backward compatibility
       await sharedPreferences.setString(AppConstants.token, token);
@@ -448,15 +473,18 @@ class AuthRepository implements AuthRepositoryInterface {
   }) async {
     final bool? previousNotificationPref =
         sharedPreferences.containsKey(AppConstants.notification)
-            ? sharedPreferences.getBool(AppConstants.notification)
-            : null;
+        ? sharedPreferences.getBool(AppConstants.notification)
+        : null;
     String? deviceToken;
     if (notificationDeviceToken.isEmpty) {
       if (GetPlatform.isIOS && !GetPlatform.isWeb) {
         FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-            alert: true, badge: true, sound: true);
-        final NotificationSettings settings =
-            await FirebaseMessaging.instance.requestPermission();
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        final NotificationSettings settings = await FirebaseMessaging.instance
+            .requestPermission();
         if (settings.authorizationStatus == AuthorizationStatus.authorized) {
           deviceToken = await saveDeviceToken();
         }
@@ -464,18 +492,26 @@ class AuthRepository implements AuthRepositoryInterface {
         deviceToken = await saveDeviceToken();
       }
       if (!GetPlatform.isWeb) {
-        final zoneId = AddressHelper.getUserAddressFromSharedPref()?.zoneId ??
+        final zoneId =
+            AddressHelper.getUserAddressFromSharedPref()?.zoneId ??
             'default_zone';
 
         FirebaseMessaging.instance.subscribeToTopic(AppConstants.topic);
         FirebaseMessaging.instance.subscribeToTopic('zone_${zoneId}_customer');
       }
     }
+    // Never send '@' on transient getToken() failures; only explicit disable passes notificationDeviceToken: '@'.
+    if (notificationDeviceToken.isEmpty && (deviceToken == null || deviceToken.isEmpty || deviceToken == '@')) {
+      if (kDebugMode) {
+        debugPrint('⚠️ AuthRepository: Skipping cm-firebase-token update — no valid FCM token available (preserving existing server token).');
+      }
+      return Response(statusCode: 200, body: {'message': 'skipped_no_token'});
+    }
     final Map<String, dynamic> requestBody = {
       '_method': 'put',
       'cm_firebase_token': notificationDeviceToken.isNotEmpty
           ? notificationDeviceToken
-          : deviceToken
+          : deviceToken,
     };
     const String path = AppConstants.tokenUri;
     final String fullUrl = '${apiClient.appBaseUrl}$path';
@@ -523,18 +559,12 @@ class AuthRepository implements AuthRepositoryInterface {
 
   @override
   Future<String?> saveDeviceToken() async {
-    String? deviceToken = '@';
+    String? deviceToken;
     if (!GetPlatform.isWeb) {
       try {
         deviceToken = await FirebaseMessaging.instance.getToken();
-        if (deviceToken == null) {
-          if (kDebugMode) {
-            debugPrint(
-                '⚠️ AuthRepository: Firebase token is null - Firebase may not be initialized or permissions not granted');
-          }
-        }
       } catch (e) {
-        // 🔧 FIX: Better error handling for Firebase token
+        // Never fall back to '@' — preserve existing valid server token on transient errors.
         if (kDebugMode) {
           final errorString = e.toString();
           if (errorString.contains('TOKEN_NOT_FOUND') ||
@@ -542,22 +572,24 @@ class AuthRepository implements AuthRepositoryInterface {
               errorString.contains('not initialized') ||
               errorString.contains('SERVICE_NOT_AVAILABLE')) {
             debugPrint(
-                '⚠️ AuthRepository: Firebase token loading failed - Firebase may not be initialized yet or FCM is temporarily unavailable');
+              '⚠️ AuthRepository: Firebase token loading failed - Firebase may not be initialized yet or FCM is temporarily unavailable',
+            );
             debugPrint(
-                '   - This is expected during app startup, on weak network, or without Google Play Services');
+              '   - This is expected during app startup, on weak network, or without Google Play Services',
+            );
             debugPrint('   - Token will be retried when Firebase is ready');
           } else {
             debugPrint('❌ AuthRepository: Firebase token loading error: $e');
           }
         }
-        // Return default token to prevent null errors
-        deviceToken = '@';
+        deviceToken = null;
       }
     }
-    if (deviceToken != null && deviceToken != '@') {
+    if (deviceToken != null && deviceToken.isNotEmpty && deviceToken != '@') {
       if (kDebugMode) {
         debugPrint(
-            '✅ AuthRepository: Device Token loaded: ${SecureLog.maskToken(deviceToken)}');
+          '✅ AuthRepository: Device Token loaded: ${SecureLog.maskToken(deviceToken)}',
+        );
       }
     }
     return deviceToken;
@@ -585,7 +617,8 @@ class AuthRepository implements AuthRepositoryInterface {
       // Only log once per session to avoid spam
       if (!hasSecureToken && kDebugMode && !_hasLoggedTokenWarning) {
         debugPrint(
-            '⚠️ Legacy token exists but secure token is invalid/expired');
+          '⚠️ Legacy token exists but secure token is invalid/expired',
+        );
         _hasLoggedTokenWarning = true;
       }
     } catch (e) {
@@ -632,13 +665,15 @@ class AuthRepository implements AuthRepositoryInterface {
       FirebaseMessaging.instance.unsubscribeFromTopic(AppConstants.topic);
       final address = AddressHelper.getUserAddressFromSharedPref();
       if (address?.zoneId != null) {
-        FirebaseMessaging.instance
-            .unsubscribeFromTopic('zone_${address!.zoneId}_customer');
+        FirebaseMessaging.instance.unsubscribeFromTopic(
+          'zone_${address!.zoneId}_customer',
+        );
       }
       if (removeToken) {
-        apiClient.postData(
-            AppConstants.tokenUri, {'_method': 'put', 'cm_firebase_token': '@'},
-            handleError: false);
+        apiClient.postData(AppConstants.tokenUri, {
+          '_method': 'put',
+          'cm_firebase_token': '@',
+        }, handleError: false);
       }
     }
 
@@ -661,8 +696,9 @@ class AuthRepository implements AuthRepositoryInterface {
     sharedPreferences.remove(AppConstants.guestId);
     sharedPreferences.setStringList(AppConstants.cartList, []);
     sharedPreferences.remove(AppConstants.intro); // Reset onboarding status
-    sharedPreferences
-        .remove('app_install_timestamp'); // Reset install detection
+    sharedPreferences.remove(
+      'app_install_timestamp',
+    ); // Reset install detection
     // sharedPreferences.remove(AppConstants.userAddress);
     apiClient.token = null;
     // apiClient.updateHeader(null, null, null, null, null, null, null);
@@ -671,8 +707,9 @@ class AuthRepository implements AuthRepositoryInterface {
       final rawAddress = sharedPreferences.getString(AppConstants.userAddress);
       if (rawAddress != null && rawAddress.isNotEmpty) {
         final dynamic decodedJson = jsonDecode(rawAddress);
-        final AddressModel addressModel =
-            AddressModel.fromJson(decodedJson as Map<String, dynamic>);
+        final AddressModel addressModel = AddressModel.fromJson(
+          decodedJson as Map<String, dynamic>,
+        );
         apiClient.updateHeader(
           null,
           addressModel.zoneIds,
@@ -689,12 +726,17 @@ class AuthRepository implements AuthRepositoryInterface {
 
   @override
   Future<void> saveUserNumberAndPassword(
-      String number, String password, String countryCode) async {
+    String number,
+    String password,
+    String countryCode,
+  ) async {
     try {
       await sharedPreferences.setString(AppConstants.userPassword, password);
       await sharedPreferences.setString(AppConstants.userNumber, number);
       await sharedPreferences.setString(
-          AppConstants.userCountryCode, countryCode);
+        AppConstants.userCountryCode,
+        countryCode,
+      );
     } catch (e) {
       rethrow;
     }
@@ -867,8 +909,9 @@ class AuthRepository implements AuthRepositoryInterface {
         final int? zoneId =
             AddressHelper.getUserAddressFromSharedPref()?.zoneId;
         if (zoneId != null) {
-          await FirebaseMessaging.instance
-              .unsubscribeFromTopic('zone_${zoneId}_customer');
+          await FirebaseMessaging.instance.unsubscribeFromTopic(
+            'zone_${zoneId}_customer',
+          );
         }
       }
       await sharedPreferences.setBool(AppConstants.notification, false);

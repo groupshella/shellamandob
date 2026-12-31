@@ -18,6 +18,22 @@ class NotificationNavigationHelper {
     bool has(List<String> keys) =>
         keys.any((k) => type.contains(k) || text.contains(k));
 
+    // 0. Marketer Payout / Withdrawal Lifecycle Notifications (open exact withdrawal details)
+    if (type == 'marketer_payout' || type.startsWith('marketer_payout_')) {
+      final withdrawRequestId = model.data?.withdrawRequestId;
+      Get.toNamed<void>(
+        RouteHelper.marketer,
+        arguments: {
+          'open_withdrawals': true,
+          if (withdrawRequestId != null && withdrawRequestId > 0)
+            'withdraw_request_id': withdrawRequestId,
+          'from_notification': true,
+        },
+        preventDuplicates: false,
+      );
+      return;
+    }
+
     // 1. Marketer Leave / Vacations / Permissions
     if (type == 'leave_status' ||
         type == 'marketer_leave_status' ||

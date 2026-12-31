@@ -405,6 +405,10 @@ class _GrowthSpecialistEarningsScreenState extends State<GrowthSpecialistEarning
 
                         // 3. Transactions History Preview Card (Figma 10033:52059) inside the gray container
                         _buildTransactionsPreviewCard(controller, isDark, cardBg, textColor, subTextColor),
+                        const SizedBox(height: 16),
+
+                        // 4. Phase 04I: Monthly Settlement History Card (read-only)
+                        _buildMonthlySettlementsCard(controller, isDark, cardBg, textColor, subTextColor, borderColor),
                       ],
                     ),
                   ),
@@ -655,6 +659,269 @@ class _GrowthSpecialistEarningsScreenState extends State<GrowthSpecialistEarning
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthlySettlementsCard(
+    MonthlyEarningsController controller,
+    bool isDark,
+    Color cardBg,
+    Color textColor,
+    Color subTextColor,
+    Color borderColor,
+  ) {
+    final items = controller.monthlySettlements;
+
+    Color statusBg(String status) {
+      switch (status) {
+        case 'completed':
+          return isDark ? const Color(0xFF142A1B) : const Color(0xFFDCFCE7);
+        case 'approved':
+          return isDark ? const Color(0xFF172554) : const Color(0xFFDBEAFE);
+        case 'processing':
+          return isDark ? const Color(0xFF1E1B4B) : const Color(0xFFE0E7FF);
+        case 'partially_paid':
+          return isDark ? const Color(0xFF332611) : const Color(0xFFFEF3C7);
+        case 'rejected':
+        case 'failed':
+          return isDark ? const Color(0xFF3F1D1D) : const Color(0xFFFEE2E2);
+        case 'needs_correction':
+          return isDark ? const Color(0xFF3B2410) : const Color(0xFFFFEDD5);
+        default:
+          return isDark ? const Color(0xFF332611) : const Color(0xFFFEF3C7);
+      }
+    }
+
+    Color statusFg(String status) {
+      switch (status) {
+        case 'completed':
+          return isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
+        case 'approved':
+          return isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
+        case 'processing':
+          return isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4338CA);
+        case 'partially_paid':
+          return isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E);
+        case 'rejected':
+        case 'failed':
+          return isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);
+        case 'needs_correction':
+          return isDark ? const Color(0xFFFDBA74) : const Color(0xFFC2410C);
+        default:
+          return isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
+      }
+    }
+
+    String statusLabel(String status) => 'settlement_status_$status'.tr;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance_outlined, color: _primaryGreen, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'monthly_settlements_title'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'no_monthly_settlements_yet'.tr,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: subTextColor),
+              ),
+            )
+          else
+            ...items.map((raw) {
+              final s = Map<String, dynamic>.from(raw as Map);
+              final status = s['settlement_status']?.toString() ?? 'pending_review';
+              final gross = (s['gross_earnings'] is num) ? (s['gross_earnings'] as num).toDouble() : 0.0;
+              final layer1 = (s['layer1_salary'] is num) ? (s['layer1_salary'] as num).toDouble() : 0.0;
+              final layer2 = (s['layer2_incentive'] is num) ? (s['layer2_incentive'] as num).toDouble() : 0.0;
+              final layer3 = (s['layer3_network'] is num) ? (s['layer3_network'] as num).toDouble() : 0.0;
+              final layer4 = (s['layer4_direct'] is num) ? (s['layer4_direct'] as num).toDouble() : 0.0;
+              final ded = (s['deductions_total'] is num) ? (s['deductions_total'] as num).toDouble() : 0.0;
+              final adj = (s['adjustments_total'] is num) ? (s['adjustments_total'] as num).toDouble() : 0.0;
+              final net = (s['net_payable_amount'] is num) ? (s['net_payable_amount'] as num).toDouble() : 0.0;
+              final paid = (s['paid_amount'] is num) ? (s['paid_amount'] as num).toDouble() : 0.0;
+              final reservedAwaiting = (s['reserved_awaiting_execution_amount'] is num)
+                  ? (s['reserved_awaiting_execution_amount'] as num).toDouble()
+                  : 0.0;
+              final transferring = (s['transferring_amount'] is num)
+                  ? (s['transferring_amount'] as num).toDouble()
+                  : 0.0;
+              final failedUnreleased = (s['failed_unreleased_amount'] is num)
+                  ? (s['failed_unreleased_amount'] as num).toDouble()
+                  : 0.0;
+              final remaining = (s['remaining_amount'] is num) ? (s['remaining_amount'] as num).toDouble() : net;
+              final availableToDispatch = (s['available_to_dispatch'] is num)
+                  ? (s['available_to_dispatch'] as num).toDouble()
+                  : remaining;
+              final payments = (s['payments'] is List) ? List<dynamic>.from(s['payments']) : const <dynamic>[];
+              final maskedIban = s['masked_iban']?.toString() ?? '';
+              final ref = s['payout_provider_reference']?.toString() ?? '';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF252B37) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          s['month_year']?.toString() ?? '',
+                          style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w800, color: textColor),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: statusBg(status),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            statusLabel(status),
+                            style: TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, fontWeight: FontWeight.w700, color: statusFg(status)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    // Full 7-line dynamic breakdown (Base + Incentive + L3 + L4 + Bonus - Deduction = Net)
+                    _buildSettlementBreakdownRow('settlement_layer1_label'.tr, layer1.toStringAsFixed(2), subTextColor, textColor),
+                    _buildSettlementBreakdownRow('settlement_layer2_label'.tr, layer2.toStringAsFixed(2), subTextColor, textColor),
+                    _buildSettlementBreakdownRow('settlement_layer3_label'.tr, layer3.toStringAsFixed(2), subTextColor, textColor),
+                    _buildSettlementBreakdownRow('settlement_layer4_label'.tr, layer4.toStringAsFixed(2), subTextColor, textColor),
+                    _buildSettlementBreakdownRow('settlement_gross_label'.tr, gross.toStringAsFixed(2), subTextColor, textColor),
+                    if (adj > 0)
+                      _buildSettlementBreakdownRow('settlement_adjustments_label'.tr, '+${adj.toStringAsFixed(2)}', subTextColor, _primaryGreen),
+                    if (ded > 0)
+                      _buildSettlementBreakdownRow('settlement_deductions_label'.tr, '-${ded.toStringAsFixed(2)}', subTextColor, const Color(0xFFB42318)),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('settlement_net_label'.tr, style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(net.toStringAsFixed(2), style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, fontWeight: FontWeight.w800, color: _primaryGreen)),
+                            const SizedBox(width: 4),
+                            const SarCurrencyWidget(size: 13, color: _primaryGreen),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (maskedIban.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${s['bank_name'] ?? ''} $maskedIban'.trim(),
+                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, color: subTextColor),
+                      ),
+                    ],
+                    if (ref.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${'settlement_ref_label'.tr}: $ref',
+                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, color: subTextColor),
+                      ),
+                    ],
+                    if (paid > 0 || reservedAwaiting > 0 || transferring > 0 || failedUnreleased > 0 || remaining != net) ...[
+                      const SizedBox(height: 6),
+                      _buildSettlementBreakdownRow('settlement_paid_label'.tr, paid.toStringAsFixed(2), subTextColor, _primaryGreen),
+                      if (reservedAwaiting > 0)
+                        _buildSettlementBreakdownRow('settlement_reserved_awaiting_label'.tr, reservedAwaiting.toStringAsFixed(2), subTextColor, const Color(0xFF1D4ED8)),
+                      if (transferring > 0)
+                        _buildSettlementBreakdownRow('settlement_transferring_label'.tr, transferring.toStringAsFixed(2), subTextColor, const Color(0xFF4338CA)),
+                      if (failedUnreleased > 0)
+                        _buildSettlementBreakdownRow('settlement_failed_unreleased_label'.tr, failedUnreleased.toStringAsFixed(2), subTextColor, const Color(0xFFB91C1C)),
+                      _buildSettlementBreakdownRow('settlement_remaining_label'.tr, remaining.toStringAsFixed(2), subTextColor, const Color(0xFFB45309)),
+                      _buildSettlementBreakdownRow('settlement_available_dispatch_label'.tr, availableToDispatch.toStringAsFixed(2), subTextColor, const Color(0xFF0369A1)),
+                    ],
+                    if (payments.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'settlement_payments_history_title'.tr,
+                        style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, fontWeight: FontWeight.w700, color: textColor),
+                      ),
+                      const SizedBox(height: 3),
+                      ...payments.map((pRaw) {
+                        final p = Map<String, dynamic>.from(pRaw as Map);
+                        final pId = p['withdrawal_request_id'] ?? p['id'] ?? '';
+                        final pAmt = (p['amount'] is num) ? (p['amount'] as num).toDouble() : 0.0;
+                        final pStatusRaw = p['payout_status']?.toString() ?? '';
+                        final pStatusKey = 'payout_status_$pStatusRaw';
+                        final pStatusLabel = pStatusKey.tr == pStatusKey ? pStatusRaw : pStatusKey.tr;
+                        final pDateRaw = (p['transferred_at'] ?? p['created_at'] ?? '').toString();
+                        final pDate = pDateRaw.length >= 10 ? pDateRaw.substring(0, 10) : pDateRaw;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '#$pId · $pStatusLabel${pDate.isNotEmpty ? ' · $pDate' : ''}',
+                                  style: TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, color: subTextColor),
+                                ),
+                              ),
+                              Text(
+                                '${pAmt.toStringAsFixed(2)} ${'sar_short'.tr}',
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSettlementBreakdownRow(String label, String value, Color labelColor, Color valueColor) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, color: labelColor)),
+          Text(value, style: TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, fontWeight: FontWeight.w700, color: valueColor)),
         ],
       ),
     );

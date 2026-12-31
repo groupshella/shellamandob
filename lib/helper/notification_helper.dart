@@ -85,6 +85,17 @@ class NotificationHelper {
             NotificationType.trip: () => null,
             NotificationType.coupon: () =>
                 Get.toNamed(RouteHelper.getCouponRoute()),
+            NotificationType.marketer_payout: () {
+              if (AuthHelper.isGuestLoggedIn()) {
+                Get.toNamed(RouteHelper.getSignInRoute(RouteHelper.marketer));
+              } else {
+                Get.toNamed(RouteHelper.marketer, arguments: {
+                  'open_withdrawals': true,
+                  'withdraw_request_id': payload.withdrawRequestId,
+                  'from_notification': true,
+                });
+              }
+            },
           };
 
           notificationActions[payload.notificationType]?.call();
@@ -174,6 +185,17 @@ class NotificationHelper {
             NotificationType.general: () => Get.toNamed(
                 RouteHelper.getNotificationRoute(fromNotification: true)),
             NotificationType.trip: () => null,
+            NotificationType.marketer_payout: () {
+              if (AuthHelper.isGuestLoggedIn()) {
+                Get.toNamed(RouteHelper.getSignInRoute(RouteHelper.marketer));
+              } else {
+                Get.toNamed(RouteHelper.marketer, arguments: {
+                  'open_withdrawals': true,
+                  'withdraw_request_id': notificationBody.withdrawRequestId,
+                  'from_notification': true,
+                });
+              }
+            },
           };
 
           notificationActions[notificationBody.notificationType]?.call();
@@ -369,6 +391,12 @@ if (image != null && image.isNotEmpty) {
         return _handleTripNotification(data);
       case 'message':
         return _handleMessageNotification(data);
+      case 'marketer_payout':
+        return NotificationBodyModel(
+          notificationType: NotificationType.marketer_payout,
+          type: 'marketer_payout',
+          withdrawRequestId: int.tryParse(data['withdraw_request_id']?.toString() ?? ''),
+        );
       default:
         return NotificationBodyModel(
             notificationType: NotificationType.general);

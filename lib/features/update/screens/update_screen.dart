@@ -25,65 +25,83 @@ class _UpdateScreenState extends State<UpdateScreen> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(Dimensions.paddingSizeLarge),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Image.asset(
-              widget.isUpdate ? Images.update : Images.maintenance,
-              width: MediaQuery.of(context).size.height * 0.4,
-              height: MediaQuery.of(context).size.height * 0.4,
-            ),
-            SizedBox(height: MediaQuery.of(context).size.height * 0.01),
-            Text(
-              widget.isUpdate ? 'update'.tr : 'we_are_under_maintenance'.tr,
-              style: robotoBold.copyWith(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                widget.isUpdate ? Images.update : Images.maintenance,
+                width: MediaQuery.of(context).size.height * 0.4,
+                height: MediaQuery.of(context).size.height * 0.4,
+              ),
+              SizedBox(height: MediaQuery.of(context).size.height * 0.01),
+              Text(
+                widget.isUpdate ? 'update'.tr : 'we_are_under_maintenance'.tr,
+                style: robotoBold.copyWith(
                   fontSize: MediaQuery.of(context).size.height * 0.023,
-                  color: Theme.of(context).primaryColor),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: MediaQuery.of(context).size.height * 0.01),
-            Text(
-              widget.isUpdate
-                  ? 'your_app_is_deprecated'.tr
-                  : 'we_will_be_right_back'.tr,
-              style: robotoRegular.copyWith(
+                  color: Theme.of(context).primaryColor,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: MediaQuery.of(context).size.height * 0.01),
+              Text(
+                widget.isUpdate
+                    ? 'your_app_is_deprecated'.tr
+                    : 'we_will_be_right_back'.tr,
+                style: robotoRegular.copyWith(
                   fontSize: MediaQuery.of(context).size.height * 0.0175,
-                  color: Theme.of(context).disabledColor),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(
+                  color: Theme.of(context).disabledColor,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(
                 height: widget.isUpdate
                     ? MediaQuery.of(context).size.height * 0.04
-                    : 0),
-            widget.isUpdate
-                ? CustomButton(
-                    buttonText: 'update_now'.tr,
-                    onPressed: () async {
-                      String? appUrl = 'https://google.com';
-                      if (GetPlatform.isAndroid) {
-                        appUrl = Get.find<SplashController>()
-                            .configModel!
-                            .appUrlAndroid;
-                        if (kDebugMode) {
-                          appLogger.debug('🔍 DEBUG - Android URL from backend: $appUrl');
+                    : 0,
+              ),
+              widget.isUpdate
+                  ? CustomButton(
+                      buttonText: 'update_now'.tr,
+                      onPressed: () async {
+                        String? appUrl = 'https://google.com';
+                        if (GetPlatform.isAndroid) {
+                          appUrl = Get.find<SplashController>()
+                              .configModel!
+                              .appUrlAndroid;
+                          if (kDebugMode) {
+                            appLogger.debug(
+                              '🔍 DEBUG - Android URL from backend: $appUrl',
+                            );
+                          }
+                        } else if (GetPlatform.isIOS) {
+                          appUrl = Get.find<SplashController>()
+                              .configModel!
+                              .appUrlIos;
+                          if (kDebugMode) {
+                            appLogger.debug(
+                              '🔍 DEBUG - iOS URL from backend: $appUrl',
+                            );
+                          }
                         }
-                      } else if (GetPlatform.isIOS) {
-                        appUrl =
-                            Get.find<SplashController>().configModel!.appUrlIos;
                         if (kDebugMode) {
-                          appLogger.debug('🔍 DEBUG - iOS URL from backend: $appUrl');
+                          appLogger.debug(
+                            '🔍 DEBUG - Final URL to launch: $appUrl',
+                          );
                         }
-                      }
-                      if (kDebugMode) {
-                        appLogger.debug('🔍 DEBUG - Final URL to launch: $appUrl');
-                      }
-                      if (appUrl != null && await canLaunchUrlString(appUrl)) {
-                        launchUrlString(appUrl,
-                            mode: LaunchMode.externalApplication);
-                      } else {
-                        showCustomSnackBar('${'can_not_launch'.tr} $appUrl');
-                      }
-                    })
-                : const SizedBox(),
-          ]),
+                        if (appUrl != null &&
+                            appUrl.isNotEmpty &&
+                            await canLaunchUrlString(appUrl)) {
+                          launchUrlString(
+                            appUrl,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } else {
+                          showCustomSnackBar('${'can_not_launch'.tr} $appUrl');
+                        }
+                      },
+                    )
+                  : const SizedBox(),
+            ],
+          ),
         ),
       ),
     );

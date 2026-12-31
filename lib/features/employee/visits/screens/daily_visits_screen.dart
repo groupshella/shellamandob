@@ -9,11 +9,14 @@ import '../models/store_visit_model.dart';
 import 'visit_summary_screen.dart';
 import 'submit_visit_summary_screen.dart';
 import 'active_store_visit_screen.dart';
+import 'completed_visits_screen.dart';
+import 'visit_documentation_stepper_screen.dart';
+import 'visit_drafts_screen.dart';
+import 'store_pre_visit_verify_screen.dart';
 import 'store_visit_detail_screen.dart';
 import 'store_visit_map_screen.dart';
 import 'zone_stores_demand_screen.dart';
 import 'contract_signing_screen.dart';
-import '../../attendance/screens/select_work_zone_screen.dart';
 import '../../../../helper/route_helper.dart';
 import '../../controllers/employee_navigation_controller.dart';
 import '../../widgets/offline_sync_banner_widget.dart';
@@ -135,7 +138,12 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
       body: SafeArea(
         child: GetBuilder<StoreVisitsController>(
           builder: (controller) {
-            final visits = controller.allVisits;
+            final visits = controller.selectedFilterIndex == 0
+                ? controller.allVisits
+                : controller.filteredVisits;
+            final hasAnyActiveVisit = controller.activeVisit != null ||
+                controller.allVisits
+                    .any((v) => v.visitStatus == StoreVisitStatus.inProgress);
             final currentDate = DateFormat('EEEE، d MMMM y', Get.locale?.languageCode ?? 'ar').format(DateTime.now());
 
             return RefreshIndicator(
@@ -162,9 +170,11 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Title: زيارات منطقة غرب الرياض
+                          // Assigned neighborhood name only (per Figma 10325:38237)
                           Text(
-                            _tr('visits_in_zone', 'زيارات منطقة @zone', {'zone': controller.zoneName}),
+                            controller.zoneName.trim().isNotEmpty
+                                ? _tr('visits_in_neighborhood', 'زيارات @zone', {'zone': controller.zoneName})
+                                : _tr('today_visits_title', 'زيارات اليوم'),
                             style: TextStyle(
                               fontFamily: 'Tajawal',
                               fontSize: 20,
@@ -187,23 +197,28 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                           ),
                           const SizedBox(height: 14),
 
-                          // 3 Metric Counter Boxes in a Row
+                          // 4 Metric Counter Boxes in a Row (Figma 8903:32631 / 8889:69906)
                           Row(
                             children: [
-                              // 1. المخططة (Right in RTL / start)
+                              // 1. المخططة (Blue — toggles scheduled filter)
                               Expanded(
                                 child: _buildCounterBox(
                                   count: controller.scheduledVisitsCount,
                                   label: _tr('scheduled_label', 'المخططة'),
                                   valueColor: isDark ? const Color(0xFF60A5FA) : const Color(0xFF3B82F6),
                                   bgColor: counterBg,
-                                  borderColor: counterBorder,
+                                  borderColor: controller.selectedFilterIndex == 1
+                                      ? const Color(0xFF3B82F6)
+                                      : counterBorder,
                                   labelColor: dateText,
+                                  onTap: () => controller.selectFilterTab(
+                                    controller.selectedFilterIndex == 1 ? 0 : 1,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
 
-                              // 2. مكتملة (Center)
+                              // 2. مكتملة (Green — opens Completed Visits Screen 8893:71093)
                               Expanded(
                                 child: _buildCounterBox(
                                   count: controller.completedVisitsCount,
@@ -212,49 +227,42 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                                   bgColor: counterBg,
                                   borderColor: counterBorder,
                                   labelColor: dateText,
+                                  onTap: () => Get.to(() => const CompletedVisitsScreen()),
                                 ),
                               ),
                               const SizedBox(width: 8),
 
-                              // 3. متابعة (Left in RTL / end)
+                              // 3. متابعة (Purple — toggles follow-up filter)
                               Expanded(
                                 child: _buildCounterBox(
                                   count: controller.followUpVisitsCount,
                                   label: _tr('follow_up_label', 'متابعة'),
                                   valueColor: isDark ? const Color(0xFFC084FC) : const Color(0xFF7861A6),
                                   bgColor: counterBg,
+                                  borderColor: controller.selectedFilterIndex == 3
+                                      ? const Color(0xFF7861A6)
+                                      : counterBorder,
+                                  labelColor: dateText,
+                                  onTap: () => controller.selectFilterTab(
+                                    controller.selectedFilterIndex == 3 ? 0 : 3,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+
+                              // 4. المسودة (Gray — opens Visit Drafts Screen 10325:48253)
+                              Expanded(
+                                child: _buildCounterBox(
+                                  count: controller.draftVisits.length,
+                                  label: _tr('draft_visits_title', 'المسودة'),
+                                  valueColor: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF4B5563),
+                                  bgColor: counterBg,
                                   borderColor: counterBorder,
                                   labelColor: dateText,
+                                  onTap: () => Get.to(() => const VisitDraftsScreen()),
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Action Button: طلب تغيير المنطقة
-                          SizedBox(
-                            height: 46,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Get.to(() => const SelectWorkZoneScreen());
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: btnGreyBg,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: Text(
-                                _tr('request_zone_change', 'طلب تغيير المنطقة'),
-                                style: TextStyle(
-                                  fontFamily: 'Tajawal',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: btnGreyText,
-                                ),
-                              ),
-                            ),
                           ),
                         ],
                       ),
@@ -294,7 +302,8 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                         delegate: SliverChildBuilderDelegate(
                           (context, index) {
                             final visit = visits[index];
-                            final isFirstUpcoming = visit.visitStatus == StoreVisitStatus.scheduled &&
+                            final isFirstUpcoming = !hasAnyActiveVisit &&
+                                visit.visitStatus == StoreVisitStatus.scheduled &&
                                 visits.where((v) => v.visitStatus == StoreVisitStatus.scheduled).firstOrNull?.id == visit.id;
 
                             return _buildVisitCard(
@@ -336,39 +345,52 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
     required Color bgColor,
     required Color borderColor,
     required Color labelColor,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-      decoration: BoxDecoration(
-        color: bgColor,
+    return Material(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '$count',
-            style: TextStyle(
-              fontFamily: 'Tajawal',
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: valueColor,
-              height: 1.2,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: borderColor,
+              width: 1.1,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Tajawal',
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: labelColor,
-              height: 1.2,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: valueColor,
+                  height: 1.2,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: labelColor,
+                  height: 1.2,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -416,8 +438,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
               controller.resumeVisit(visit);
               Get.to(() => VisitSummaryScreen(visit: visit, isReadOnly: false));
             } else if (visit.visitStatus == StoreVisitStatus.inProgress) {
-              controller.resumeVisit(visit);
-              Get.to(() => ActiveStoreVisitScreen(visit: visit));
+              VisitDocumentationStepperScreen.resumeActiveVisit(visit);
             } else {
               if (!controller.canStartVisit(showWarning: true)) {
                 return;
@@ -520,22 +541,49 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                     ),
                     const SizedBox(width: 12),
 
-                    // Status Badge (End in RTL)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: statusConfig.backgroundColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        statusConfig.label,
-                        style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: statusConfig.textColor,
+                    // Status Badge + Live Timer Pill for in-progress visits (Figma 8889:69906)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: statusConfig.backgroundColor,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            statusConfig.label,
+                            style: TextStyle(
+                              fontFamily: 'Tajawal',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: statusConfig.textColor,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (visit.visitStatus == StoreVisitStatus.inProgress) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF143326) : const Color(0xFFEBFDF2),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _primaryGreen.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              controller.formattedElapsedTime,
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF111B18),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -657,8 +705,7 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
         height: 44,
         child: ElevatedButton(
           onPressed: () {
-            controller.resumeVisit(visit);
-            Get.to(() => ActiveStoreVisitScreen(visit: visit));
+            VisitDocumentationStepperScreen.resumeActiveVisit(visit);
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: _primaryGreen,
@@ -833,9 +880,26 @@ class _DailyVisitsScreenState extends State<DailyVisitsScreen> {
                 child: ElevatedButton(
                   onPressed: () async {
                     Navigator.pop(bottomSheetContext);
-                    final success = await controller.startVisit(visit);
+                    final verifyRes = await Get.to<StorePreVisitVerifyResult>(
+                      () => StorePreVisitVerifyScreen(
+                        storeId: visit.storeId,
+                        initialStoreName: visit.storeName,
+                        storeLatitude: visit.latitude,
+                        storeLongitude: visit.longitude,
+                      ),
+                    );
+                    if (verifyRes == null || !verifyRes.approved) return;
+                    final verifiedVisit = visit.copyWith(
+                      storeName: verifyRes.storeName.trim().isNotEmpty
+                          ? verifyRes.storeName.trim()
+                          : visit.storeName,
+                      frontImagePath: verifyRes.storefrontPhoto?.path ?? visit.frontImagePath,
+                      latitude: verifyRes.latitude ?? visit.latitude,
+                      longitude: verifyRes.longitude ?? visit.longitude,
+                    );
+                    final success = await controller.startVisit(verifiedVisit);
                     if (success) {
-                      Get.to(() => ActiveStoreVisitScreen(visit: visit));
+                      Get.to(() => ActiveStoreVisitScreen(visit: verifiedVisit));
                     }
                   },
                   style: ElevatedButton.styleFrom(

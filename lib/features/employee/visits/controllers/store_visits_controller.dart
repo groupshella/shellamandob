@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sixam_mart/api/api_client.dart';
 import 'package:sixam_mart/util/app_constants.dart';
 import '../models/store_visit_model.dart';
@@ -28,8 +30,9 @@ class StoreVisitsController extends GetxController {
 
   // Daily target constants
   static const int dailyTargetVisits = 8;
-  static const int baseMaxVisitMinutes = 30;
+  static const int baseMaxVisitMinutes = 20;
   static const int autoExtensionMinutes = 30;
+  static const int nearLimitWarningSeconds = 180; // 3 minutes before 20-min cap (Figma 10312:58484)
 
   // G04: Centralized config adapter for unresponsive visit cap (20-min default; responsive visits uncapped)
   static const int defaultUnresponsiveVisitMaxMinutes = 20;
@@ -57,6 +60,23 @@ class StoreVisitsController extends GetxController {
     return elapsedMinutes > _unresponsiveVisitMaxMinutes
         ? elapsedMinutes - _unresponsiveVisitMaxMinutes
         : 0;
+  }
+
+  // Item 2: Allow closing visit when merchant refuses to share contact data
+  bool _contactRefused = false;
+  bool get contactRefused => _contactRefused;
+  final TextEditingController contactRefusedNotesController = TextEditingController();
+
+  void setContactRefused(bool refused) {
+    if (_contactRefused != refused) {
+      _contactRefused = refused;
+      update();
+    }
+  }
+
+  void resetContactRefused() {
+    _contactRefused = false;
+    contactRefusedNotesController.clear();
   }
 
   // G05: Smart Analysis Feature Flag (defaults to disabled until management approval)
@@ -119,11 +139,12 @@ class StoreVisitsController extends GetxController {
         ),
       );
 
-      // Reject zero coordinates, poor accuracy (> 100m), or stale fixes (> 60s)
+      // Reject zero coordinates or poor accuracy (> 100m); allow stationary in-store fix age up to 15 min
+      // (and in debug/emulator builds do not drop mock virtual-GPS fixes with static boot timestamps).
       final isZero = pos.latitude == 0.0 && pos.longitude == 0.0;
       final isInaccurate = pos.accuracy > 100.0;
       final ageSeconds = DateTime.now().difference(pos.timestamp).inSeconds.abs();
-      final isStale = ageSeconds > 60;
+      final isStale = !kDebugMode && ageSeconds > 900;
 
       if (isZero || isInaccurate || isStale) {
         return null;
@@ -153,9 +174,93 @@ class StoreVisitsController extends GetxController {
   Timer? _visitTimer;
   int _elapsedVisitSeconds = 0;
   int get elapsedVisitSeconds => _elapsedVisitSeconds;
-  int get remainingVisitSeconds => (maxVisitMinutes * 60) - _elapsedVisitSeconds;
+  String get formattedElapsedTime {
+    final mins = (_elapsedVisitSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (_elapsedVisitSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+  int get remainingVisitSeconds => ((maxVisitMinutes * 60) - _elapsedVisitSeconds).clamp(0, maxVisitMinutes * 60);
   int get remainingMinutes => ((maxVisitMinutes * 60 - _elapsedVisitSeconds) / 60).clamp(0, maxVisitMinutes).ceil();
   double get progressPercent => (_elapsedVisitSeconds / (maxVisitMinutes * 60)).clamp(0.0, 1.0);
+  bool get isNearVisitLimit => _activeVisit != null && remainingVisitSeconds > 0 && remainingVisitSeconds <= nearLimitWarningSeconds;
+  bool get isVisitTimedOut => _activeVisit != null && remainingVisitSeconds <= 0;
+
+  final List<StoreVisitModel> _draftVisits = [];
+  List<StoreVisitModel> get draftVisits => List.unmodifiable(_draftVisits);
+  bool _hasShownTimeoutModalForActive = false;
+  VoidCallback? onActiveVisitTimedOut;
+
+  String get _todayDraftsStorageKey =>
+      'specialist_visit_drafts_${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
+
+  Future<void> loadTodayDraftsFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_todayDraftsStorageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _draftVisits
+          ..clear()
+          ..addAll(decoded
+              .whereType<Map>()
+              .map((m) => StoreVisitModel.fromJson(Map<String, dynamic>.from(m))));
+        update();
+      }
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _draftToMap(StoreVisitModel d) => {
+        'id': d.id,
+        'store_id': d.storeId,
+        'store_name': d.storeName,
+        'address': d.address,
+        'manager_name': d.managerName,
+        'phone': d.phone,
+        'cr_number': d.crNumber,
+        'pipeline_step': d.pipelineStep.name,
+        'visit_status': d.visitStatus.name,
+        'started_at': d.startedAt?.toIso8601String(),
+        'front_image': d.frontImagePath,
+        'inside_image': d.insideImagePath,
+        'duration_minutes': d.durationMinutes,
+      };
+
+  Future<void> _persistTodayDrafts() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(_draftVisits.map(_draftToMap).toList());
+      await prefs.setString(_todayDraftsStorageKey, encoded);
+    } catch (_) {}
+  }
+
+  void removeDraftById(String visitId) {
+    final before = _draftVisits.length;
+    _draftVisits.removeWhere((d) => d.id == visitId);
+    if (_draftVisits.length != before) {
+      _persistTodayDrafts();
+      update();
+    }
+  }
+
+  StoreVisitModel? saveActiveVisitAsDraft() {
+    final current = _activeVisit;
+    if (current == null) return null;
+    _visitTimer?.cancel();
+    final draft = current.copyWith(
+      managerName: managerNameController.text.trim().isNotEmpty ? managerNameController.text.trim() : current.managerName,
+      phone: phoneController.text.trim().isNotEmpty ? phoneController.text.trim() : current.phone,
+      crNumber: crNumberController.text.trim().isNotEmpty ? crNumberController.text.trim() : current.crNumber,
+      pipelineStep: _selectedPipelineStep,
+      durationMinutes: maxVisitMinutes,
+    );
+    _draftVisits.removeWhere((d) => d.id == draft.id);
+    _draftVisits.insert(0, draft);
+    _activeVisit = null;
+    _persistTodayDrafts();
+    update();
+    return draft;
+  }
 
   // Inactivity tracking (10-minute threshold)
   int _inactivitySeconds = 0;
@@ -444,12 +549,28 @@ class StoreVisitsController extends GetxController {
   DateTime? _insidePhotoCapturedTime;
   DateTime? get insidePhotoCapturedTime => _insidePhotoCapturedTime;
 
+  void setInsideImageFromCamera(String path) {
+    _insideImagePath = path;
+    _insidePhotoCapturedTime = DateTime.now();
+    registerActivity();
+    update();
+  }
+
   bool _isConfidentialReportExpanded = false;
   bool get isConfidentialReportExpanded => _isConfidentialReportExpanded;
 
   bool isLoading = false;
 
-  String get zoneName => 'غرب الرياض';
+  String _assignedZoneName = '';
+  String get zoneName => _assignedZoneName;
+
+  void setAssignedZoneName(String name) {
+    final clean = name.trim();
+    if (clean.isNotEmpty && clean != _assignedZoneName) {
+      _assignedZoneName = clean;
+      update();
+    }
+  }
 
   // Visits lists (Real database data only)
   final List<StoreVisitModel> _allVisits = [];
@@ -658,9 +779,327 @@ class StoreVisitsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    loadTodayDraftsFromStorage();
+    restoreOfflineOrSavedActiveVisit();
     loadVisits();
     loadRewardSettings();
     loadMerchantPromos();
+  }
+
+  // Item #2: Active visit session persistence + 15-second server draft auto-save
+  static const String _activeSessionKey = 'shella_active_visit_session_v1';
+  Timer? _draftAutoSaveTimer;
+  Map<String, dynamic>? _cachedActiveSession;
+  Map<String, dynamic>? get cachedActiveSession => _cachedActiveSession;
+  bool hasActiveStepperSession = false;
+  int savedStepperStep = 1;
+  String savedStepperFlow = 'full';
+  Map<String, dynamic>? savedNafathSession;
+  int? _lastOwnershipReviewId;
+  int? get lastOwnershipReviewId => _lastOwnershipReviewId;
+  Map<String, dynamic>? lastOwnershipReviewStatus;
+
+  Future<void> saveActiveVisitDraft({
+    StoreVisitModel? targetVisit,
+    int? currentStep,
+    String? flowName,
+    bool? inStepper,
+    DateTime? followUpDate,
+    TimeOfDay? followUpTime,
+    Map<String, dynamic>? nafathState,
+    bool syncServer = true,
+  }) async {
+    final visit = targetVisit ?? _activeVisit;
+    if (visit == null) return;
+    _activeVisit ??= visit.copyWith(visitStatus: StoreVisitStatus.inProgress);
+
+    if (inStepper != null) {
+      hasActiveStepperSession = inStepper;
+    }
+    if (currentStep != null && currentStep >= 1) {
+      savedStepperStep = currentStep;
+    }
+    if (flowName != null && flowName.isNotEmpty) {
+      savedStepperFlow = flowName;
+    }
+    if (nafathState != null) {
+      savedNafathSession = nafathState;
+    }
+
+    final effectiveFollowUpDate = followUpDate ?? _selectedFollowUpDate;
+    final effectiveFollowUpTime = followUpTime ?? _selectedFollowUpTime;
+
+    final Map<String, dynamic> localPayload = {
+      'visit_id': visit.id,
+      'store_id': visit.storeId,
+      'store_name': visit.storeName,
+      'visit_json': (_activeVisit ?? visit)
+          .copyWith(visitStatus: StoreVisitStatus.inProgress)
+          .toJson(),
+      'in_stepper': hasActiveStepperSession,
+      'current_step': savedStepperStep,
+      'flow': savedStepperFlow,
+      'front_photo_path': _frontImagePath ?? visit.frontImagePath ?? '',
+      'inside_photo_path': _insideImagePath ?? visit.insideImagePath ?? '',
+      'manager_name': managerNameController.text.trim(),
+      'phone': phoneController.text.trim(),
+      'cr_number': crNumberController.text.trim(),
+      'decision_maker_name': decisionMakerNameController.text.trim(),
+      'decision_maker_phone': decisionMakerPhoneController.text.trim(),
+      'decision_maker_best_time': _selectedDecisionMakerBestTime ?? '',
+      'interviewed_person_role': _selectedInterviewedPersonRole ?? '',
+      'confidential_notes': confidentialNotesController.text.trim(),
+      'obstacles_notes': obstaclesController.text.trim(),
+      'next_follow_up_commitments': commitmentsController.text.trim(),
+      'closing_reason': _selectedClosingReason ?? '',
+      'closing_reason_other_details': otherReasonController.text.trim(),
+      'interest_status': _selectedInterestStatus,
+      'pipeline_step': _selectedPipelineStep.name,
+      'contact_refused': _contactRefused ? '1' : '0',
+      'contact_refused_notes': contactRefusedNotesController.text.trim(),
+      'openings_count': openingsController.text.trim(),
+      if (effectiveFollowUpDate != null)
+        'follow_up_date': DateFormat('yyyy-MM-dd').format(effectiveFollowUpDate),
+      if (effectiveFollowUpTime != null) ...{
+        'follow_up_hour': effectiveFollowUpTime.hour,
+        'follow_up_minute': effectiveFollowUpTime.minute,
+      },
+      if (savedNafathSession != null) 'nafath_state': savedNafathSession,
+      'saved_at': DateTime.now().toIso8601String(),
+    };
+
+    _cachedActiveSession = localPayload;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_activeSessionKey, jsonEncode(localPayload));
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] local draft save failed: $e');
+    }
+
+    if (!syncServer) return;
+
+    try {
+      if (Get.isRegistered<ApiClient>() && int.tryParse(visit.id) != null) {
+        await Get.find<ApiClient>()
+            .postData(
+              '${AppConstants.marketerVisitsUri}/${visit.id}/draft',
+              {
+                'manager_name': localPayload['manager_name'],
+                'phone': localPayload['phone'],
+                'cr_number': localPayload['cr_number'],
+                'decision_maker_name': localPayload['decision_maker_name'],
+                'decision_maker_phone': localPayload['decision_maker_phone'],
+                'decision_maker_best_time': localPayload['decision_maker_best_time'],
+                'interviewed_person_role': localPayload['interviewed_person_role'],
+                'confidential_notes': localPayload['confidential_notes'],
+                'obstacles_notes': localPayload['obstacles_notes'],
+                'next_follow_up_commitments': localPayload['next_follow_up_commitments'],
+                'closing_reason': localPayload['closing_reason'],
+                'closing_reason_other_details': localPayload['closing_reason_other_details'],
+                'interest_status': localPayload['interest_status'],
+                'pipeline_step': localPayload['pipeline_step'],
+                'contact_refused': localPayload['contact_refused'],
+                'visit_notes': localPayload['contact_refused_notes'],
+                'openings_count': localPayload['openings_count'],
+                if (localPayload['follow_up_date'] != null)
+                  'next_follow_up_date': localPayload['follow_up_date'],
+                'current_step': '${localPayload['current_step']}',
+                'flow': localPayload['flow'],
+              },
+              handleError: false,
+            )
+            .timeout(const Duration(seconds: 6));
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] server draft sync skipped: $e');
+    }
+  }
+
+  void startDraftAutoSave({
+    StoreVisitModel? targetVisit,
+    required int Function() stepProvider,
+    required String Function() flowProvider,
+  }) {
+    _draftAutoSaveTimer?.cancel();
+    _draftAutoSaveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      final v = targetVisit ?? _activeVisit;
+      if (v != null) {
+        saveActiveVisitDraft(
+          targetVisit: v,
+          currentStep: stepProvider(),
+          flowName: flowProvider(),
+          inStepper: true,
+        );
+      }
+    });
+  }
+
+  void stopDraftAutoSave() {
+    _draftAutoSaveTimer?.cancel();
+    _draftAutoSaveTimer = null;
+  }
+
+  Future<Map<String, dynamic>?> loadSavedVisitSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_activeSessionKey);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        _cachedActiveSession = decoded;
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('⚠️ [StoreVisitsController] loadSavedVisitSession error: $e');
+    }
+    return null;
+  }
+
+  /// Restores active visit, elapsed timer, and all saved form/step state immediately
+  /// from SharedPreferences — works 100% offline or during slow network startup.
+  Future<void> restoreOfflineOrSavedActiveVisit() async {
+    final session = await loadSavedVisitSession();
+    if (session == null) return;
+    final rawVisit = session['visit_json'];
+    if (_activeVisit == null && rawVisit is Map) {
+      final restoredVisit = StoreVisitModel.fromJson(
+        Map<String, dynamic>.from(rawVisit),
+      ).copyWith(visitStatus: StoreVisitStatus.inProgress);
+      _activeVisit = restoredVisit;
+      if (!_allVisits.any((v) => v.id == restoredVisit.id)) {
+        _allVisits.insert(0, restoredVisit);
+      }
+      if (restoredVisit.startedAt != null) {
+        final diff = DateTime.now().difference(restoredVisit.startedAt!).inSeconds;
+        _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+      }
+      _startVisitTimer();
+    }
+    restoreSessionFields(session, forceOverwrite: true);
+  }
+
+  Future<void> clearSavedVisitSession() async {
+    _cachedActiveSession = null;
+    hasActiveStepperSession = false;
+    savedStepperStep = 1;
+    savedStepperFlow = 'full';
+    savedNafathSession = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeSessionKey);
+    } catch (_) {}
+  }
+
+  void restoreSessionFields(Map<String, dynamic> session, {bool forceOverwrite = false}) {
+    _cachedActiveSession = session;
+    if (session.containsKey('in_stepper')) {
+      hasActiveStepperSession = session['in_stepper'] == true;
+    } else if (session['current_step'] != null) {
+      hasActiveStepperSession = true;
+    }
+    final stepVal = int.tryParse('${session['current_step'] ?? ''}');
+    if (stepVal != null && stepVal >= 1 && stepVal <= 5) {
+      savedStepperStep = stepVal;
+    }
+    final flowVal = (session['flow'] ?? '').toString();
+    if (flowVal.isNotEmpty) {
+      savedStepperFlow = flowVal;
+    }
+    if (session['nafath_state'] is Map) {
+      savedNafathSession = Map<String, dynamic>.from(session['nafath_state']);
+    }
+
+    final frontPath = (session['front_photo_path'] ?? '').toString();
+    if (frontPath.isNotEmpty && (frontPath.startsWith('http') || File(frontPath).existsSync())) {
+      _frontImagePath = frontPath;
+    }
+    final insidePath = (session['inside_photo_path'] ?? '').toString();
+    if (insidePath.isNotEmpty && (insidePath.startsWith('http') || File(insidePath).existsSync())) {
+      _insideImagePath = insidePath;
+    }
+    void setField(TextEditingController ctrl, String key) {
+      final val = (session[key] ?? '').toString();
+      if (val.isNotEmpty && (forceOverwrite || ctrl.text.trim().isEmpty)) {
+        ctrl.text = val;
+      }
+    }
+
+    setField(managerNameController, 'manager_name');
+    setField(phoneController, 'phone');
+    setField(crNumberController, 'cr_number');
+    setField(decisionMakerNameController, 'decision_maker_name');
+    setField(decisionMakerPhoneController, 'decision_maker_phone');
+    setField(confidentialNotesController, 'confidential_notes');
+    setField(obstaclesController, 'obstacles_notes');
+    setField(commitmentsController, 'next_follow_up_commitments');
+    setField(otherReasonController, 'closing_reason_other_details');
+    setField(openingsController, 'openings_count');
+    setField(contactRefusedNotesController, 'contact_refused_notes');
+    setField(contactRefusedNotesController, 'visit_notes');
+
+    final role = (session['interviewed_person_role'] ?? '').toString();
+    if (role.isNotEmpty) _selectedInterviewedPersonRole = role;
+    final bestTime = (session['decision_maker_best_time'] ?? '').toString();
+    if (bestTime.isNotEmpty) _selectedDecisionMakerBestTime = bestTime;
+    final reason = (session['closing_reason'] ?? '').toString();
+    if (reason.isNotEmpty) _selectedClosingReason = reason;
+    final interest = (session['interest_status'] ?? '').toString();
+    if (interest.isNotEmpty) _selectedInterestStatus = interest;
+
+    final refusedVal = session['contact_refused'];
+    if (refusedVal == '1' || refusedVal == true || refusedVal == 1) {
+      _contactRefused = true;
+    }
+
+    final pipeStr = (session['pipeline_step'] ?? '').toString();
+    if (pipeStr.isNotEmpty) {
+      for (final p in StorePipelineStep.values) {
+        if (p.name == pipeStr) {
+          _selectedPipelineStep = p;
+          if (p == StorePipelineStep.contractSigned || p == StorePipelineStep.negotiating) {
+            _isAutoExtended = true;
+            if (_extensionMinutes == 0) _extensionMinutes = autoExtensionMinutes;
+          }
+          break;
+        }
+      }
+    }
+
+    final followDateStr = (session['follow_up_date'] ?? session['next_follow_up_date'] ?? '').toString();
+    if (followDateStr.isNotEmpty) {
+      final parsedDate = DateTime.tryParse(followDateStr);
+      if (parsedDate != null) _selectedFollowUpDate = parsedDate;
+    }
+    final fHour = int.tryParse('${session['follow_up_hour'] ?? ''}');
+    final fMin = int.tryParse('${session['follow_up_minute'] ?? ''}');
+    if (fHour != null && fMin != null) {
+      _selectedFollowUpTime = TimeOfDay(hour: fHour, minute: fMin);
+    }
+
+    update();
+  }
+
+  /// PR #38: Fetch ownership review status for a specialist's pending store review
+  Future<Map<String, dynamic>?> fetchOwnershipReviewStatus(int reviewId) async {
+    _lastOwnershipReviewId = reviewId;
+    try {
+      if (Get.isRegistered<ApiClient>()) {
+        final res = await Get.find<ApiClient>().getData(
+          '/api/v1/customer/marketer/stores/reviews/$reviewId',
+          useEtag: false,
+          handleError: false,
+        );
+        if (res.statusCode == 200 && res.body is Map && res.body['data'] is Map) {
+          lastOwnershipReviewStatus = Map<String, dynamic>.from(res.body['data']);
+          update();
+          return lastOwnershipReviewStatus;
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ [StoreVisitsController] fetchOwnershipReviewStatus error: $e');
+    }
+    return null;
   }
 
   Future<void> loadVisits({bool notify = true}) async {
@@ -668,18 +1107,62 @@ class StoreVisitsController extends GetxController {
     if (notify) update();
     try {
       if (Get.isRegistered<ApiClient>()) {
+        String uri = AppConstants.marketerVisitsUri;
+        try {
+          final pos = await Geolocator.getLastKnownPosition();
+          if (pos != null) {
+            uri = '$uri?lat=${pos.latitude}&lng=${pos.longitude}';
+          }
+        } catch (_) {}
+
         final res = await Get.find<ApiClient>().getData(
-          AppConstants.marketerVisitsUri,
+          uri,
           useEtag: false,
           headers: {'X-No-ETag': '1', 'Cache-Control': 'no-cache'},
         );
         debugPrint('🔍 [StoreVisitsController] loadVisits status: ${res.statusCode}, hasBody: ${res.body != null}');
         if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
-          final list = res.body['data']['visits'];
+          final data = res.body['data'];
+          final serverZoneName = (data['zone_name'] ?? '').toString().trim();
+          if (serverZoneName.isNotEmpty) {
+            _assignedZoneName = serverZoneName;
+          }
+          final list = data['visits'];
           _allVisits.clear();
           if (list is List && list.isNotEmpty) {
             for (var item in list) {
               _allVisits.add(StoreVisitModel.fromJson(Map<String, dynamic>.from(item)));
+            }
+          }
+          // Item #2: Cold-kill recovery (online) — sync server open visit with local/server draft
+          final savedSession = await loadSavedVisitSession();
+          final openVisit = _allVisits.firstWhereOrNull(
+            (v) => v.visitStatus == StoreVisitStatus.inProgress,
+          );
+          if (openVisit != null) {
+            _activeVisit = openVisit;
+            if (openVisit.startedAt != null) {
+              final diff = DateTime.now().difference(openVisit.startedAt!).inSeconds;
+              _elapsedVisitSeconds = diff.clamp(0, maxVisitMinutes * 60);
+            }
+            _startVisitTimer();
+            if (savedSession != null &&
+                savedSession['visit_id']?.toString() == openVisit.id) {
+              restoreSessionFields(savedSession, forceOverwrite: true);
+            } else if (openVisit.serverDraftPayload != null) {
+              restoreSessionFields(openVisit.serverDraftPayload!, forceOverwrite: true);
+            }
+          } else if (savedSession != null) {
+            final savedId = savedSession['visit_id']?.toString();
+            final closedOnServer = _allVisits.any(
+              (v) =>
+                  v.id == savedId &&
+                  (v.visitStatus == StoreVisitStatus.completed ||
+                      v.visitStatus == StoreVisitStatus.followUp),
+            );
+            if (closedOnServer) {
+              _activeVisit = null;
+              await clearSavedVisitSession();
             }
           }
           debugPrint('✅ [StoreVisitsController] Loaded ${_allVisits.length} visits successfully');
@@ -691,6 +1174,8 @@ class StoreVisitsController extends GetxController {
     } catch (e) {
       debugPrint('❌ [StoreVisitsController] loadVisits error: $e');
     }
+    // Offline / network timeout fallback: restore saved active visit from SharedPreferences
+    await restoreOfflineOrSavedActiveVisit();
     isLoading = false;
     if (notify) update();
   }
@@ -698,6 +1183,7 @@ class StoreVisitsController extends GetxController {
   @override
   void onClose() {
     _visitTimer?.cancel();
+    _draftAutoSaveTimer?.cancel();
     storeNameController.dispose();
     managerNameController.dispose();
     phoneController.dispose();
@@ -784,17 +1270,32 @@ class StoreVisitsController extends GetxController {
       final now = DateTime.now();
       final startedAt = visit.startedAt ?? now;
 
+      if (_cachedActiveSession?['visit_id']?.toString() != visit.id) {
+        await clearSavedVisitSession();
+      }
+
       _activeVisit = visit.copyWith(
         visitStatus: StoreVisitStatus.inProgress,
         startedAt: startedAt,
       );
 
-      // Populate controllers safely
+      // Populate controllers safely and clear any stale fields from previous visits
       storeNameController.text = visit.storeName;
       managerNameController.text = visit.managerName;
       phoneController.text = visit.phone;
+      resetContactRefused();
       openingsController.text = visit.openingsCount.toString();
       crNumberController.text = visit.crNumber;
+      decisionMakerNameController.text = visit.decisionMakerName ?? '';
+      decisionMakerPhoneController.text = visit.decisionMakerPhone ?? '';
+      _selectedDecisionMakerBestTime = visit.decisionMakerBestTime;
+      _selectedInterviewedPersonRole = visit.interviewedPersonRole;
+      _selectedFollowUpDate = visit.nextFollowUpDate;
+      _selectedFollowUpTime = null;
+      commitmentsController.text = visit.nextFollowUpCommitments ?? '';
+      confidentialNotesController.clear();
+      exclusiveCompetitorAppController.clear();
+      _exclusiveContractEndsAt = null;
       _selectedPipelineStep = visit.pipelineStep;
       _frontImagePath = visit.frontImagePath;
       _insideImagePath = visit.insideImagePath;
@@ -838,12 +1339,27 @@ class StoreVisitsController extends GetxController {
       _startVisitTimer();
       update();
 
-      // Call backend API with safety check
+      // Call backend API with safety check (multipart front_image + GPS when verified via A3)
       if (Get.isRegistered<ApiClient>()) {
-        final res = await Get.find<ApiClient>().postData(
-          '${AppConstants.marketerVisitsUri}/${visit.id}/start',
-          {},
-        );
+        final startUri = '${AppConstants.marketerVisitsUri}/${visit.id}/start';
+        final localFront = (visit.frontImagePath ?? '').trim();
+        final fields = <String, String>{
+          'store_name': visit.storeName,
+          if (visit.latitude != null) 'latitude': visit.latitude!.toString(),
+          if (visit.longitude != null) 'longitude': visit.longitude!.toString(),
+        };
+        final Response res;
+        if (localFront.isNotEmpty &&
+            !localFront.startsWith('http') &&
+            File(localFront).existsSync()) {
+          res = await Get.find<ApiClient>().postMultipartData(
+            startUri,
+            fields,
+            [MultipartBody('front_image', XFile(localFront))],
+          );
+        } else {
+          res = await Get.find<ApiClient>().postData(startUri, fields);
+        }
         if (res.statusCode == 200 && res.body != null && res.body['data'] != null) {
           final visitData = res.body['data']['visit'];
           if (visitData != null && visitData['started_at'] != null) {
@@ -862,10 +1378,13 @@ class StoreVisitsController extends GetxController {
           );
           return true;
         } else {
-          // Server error / rejection (e.g. shift not active)
+          // Server error / rejection (e.g. shift not active or signboard photo required)
           final errorMsg = res.body?['message'] ?? 'يجب تسجيل الحضور وبدء الدوام الرسمي أولاً قبل بدء أي زيارة ميدانية.';
           _visitTimer?.cancel();
           _activeVisit = null;
+          if (index != -1) {
+            _allVisits[index] = visit;
+          }
           update();
           showCustomSnackBar(errorMsg.toString(), isError: true, showDuration: 4);
           return false;
@@ -882,6 +1401,10 @@ class StoreVisitsController extends GetxController {
       debugPrint('❌ [StoreVisitsController] startVisit api error: $e');
       _visitTimer?.cancel();
       _activeVisit = null;
+      final rollbackIdx = _allVisits.indexWhere((v) => v.id == visit.id);
+      if (rollbackIdx != -1) {
+        _allVisits[rollbackIdx] = visit;
+      }
       update();
       showCustomSnackBar(
         'حدث خطأ غير متوقع أثناء بدء الزيارة. يرجى التأكد من تسجيل الدوام والمحاولة مرة أخرى.',
@@ -895,6 +1418,7 @@ class StoreVisitsController extends GetxController {
   // Resume an existing in-progress visit
   void resumeVisit(StoreVisitModel visit) {
     _activeVisit = visit.copyWith(visitStatus: StoreVisitStatus.inProgress);
+    resetContactRefused();
     storeNameController.text = visit.storeName;
     managerNameController.text = visit.managerName;
     phoneController.text = visit.phone;
@@ -927,6 +1451,7 @@ class StoreVisitsController extends GetxController {
       _selectedInterestStatus = visit.interestStatus!;
     }
     _selectedFollowUpDate = visit.nextFollowUpDate;
+    _selectedFollowUpTime = null;
     commitmentsController.text = visit.nextFollowUpCommitments ?? '';
 
     _isAutoExtended = visit.isExtended ||
@@ -946,15 +1471,33 @@ class StoreVisitsController extends GetxController {
       _allVisits[index] = _activeVisit!;
     }
 
+    // Re-apply locally saved session draft (or server draft_payload) so resumeVisit
+    // NEVER wipes out captured photos, CR, manager details, or current stepper progress!
+    if (_cachedActiveSession != null &&
+        _cachedActiveSession!['visit_id']?.toString() == visit.id) {
+      restoreSessionFields(_cachedActiveSession!, forceOverwrite: true);
+    } else if (visit.serverDraftPayload != null) {
+      restoreSessionFields(visit.serverDraftPayload!, forceOverwrite: true);
+    }
+
     _startVisitTimer();
     update();
   }
 
   void _startVisitTimer() {
     _visitTimer?.cancel();
+    _hasShownTimeoutModalForActive = false;
     _visitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       _elapsedVisitSeconds++;
       _inactivitySeconds++;
+
+      // Auto-close at 20-minute cap & save as draft (Figma 10313:58635 & Ali 10324:33062 #2)
+      if (_elapsedVisitSeconds >= maxVisitMinutes * 60 && !_hasShownTimeoutModalForActive) {
+        _hasShownTimeoutModalForActive = true;
+        saveActiveVisitAsDraft();
+        onActiveVisitTimedOut?.call();
+        return;
+      }
 
       // Trigger anti-fraud inactivity warnings if inactive for >= 10 minutes (bypassed in test/local mode)
       if (!AntiFraudAlertsController.disableInactivityAlertsInTest) {
@@ -1224,12 +1767,14 @@ class StoreVisitsController extends GetxController {
     final bool isDisqualifiedOrRejected = (_selectedPipelineStep == StorePipelineStep.rejected ||
         _selectedPipelineStep == StorePipelineStep.notQualified);
 
+    final bool hasExplicitFollowUpDate =
+        (_selectedFollowUpDate ?? baseVisit.nextFollowUpDate) != null;
     final bool isFollowUpNeeded = !isContractOfficiallyCompleted &&
-        !isDisqualifiedOrRejected &&
-        (_selectedPipelineStep == StorePipelineStep.gracePeriod ||
-            _selectedPipelineStep == StorePipelineStep.negotiating ||
-            _selectedPipelineStep == StorePipelineStep.interested ||
-            _selectedFollowUpDate != null);
+        (hasExplicitFollowUpDate ||
+            (!isDisqualifiedOrRejected &&
+                (_selectedPipelineStep == StorePipelineStep.gracePeriod ||
+                    _selectedPipelineStep == StorePipelineStep.negotiating ||
+                    _selectedPipelineStep == StorePipelineStep.interested)));
 
     // Outcome logic: qualified if contract signed and nafath verified, or minimum conditions met
     final bool isQualified = isContractOfficiallyCompleted ||
@@ -1316,20 +1861,13 @@ class StoreVisitsController extends GetxController {
       completedAt: DateTime.now(),
     );
 
-    // Update in all visits list immediately
-    final index = _allVisits.indexWhere((v) => v.id == updated.id);
-    if (index != -1) {
-      _allVisits[index] = updated;
-    } else {
-      _allVisits.add(updated);
-    }
-
     final finishedVisitId = updated.id;
     final frontPath = updated.frontImagePath?.trim() ?? '';
     final insidePath = updated.insideImagePath?.trim() ?? '';
-    _visitTimer?.cancel();
-    _activeVisit = null;
-    update();
+
+    // Capture refusal flag WITHOUT mutating active state yet (so HTTP 422 preserves full state for retry)
+    final bool wasContactRefused = _contactRefused;
+    final String capturedRefusalNotes = contactRefusedNotesController.text.trim();
 
     // G07: Acquire fresh validated GPS before close-visit (preserves draft if unavailable)
     final Position? closePos = await acquireFreshCloseVisitLocation();
@@ -1348,6 +1886,9 @@ class StoreVisitsController extends GetxController {
 
         final Map<String, dynamic> payload = {
           if (closePos != null) ...{
+            'latitude': closePos.latitude,
+            'longitude': closePos.longitude,
+            'location_accuracy': closePos.accuracy,
             'lat': closePos.latitude,
             'lng': closePos.longitude,
             'close_latitude': closePos.latitude,
@@ -1355,8 +1896,15 @@ class StoreVisitsController extends GetxController {
             'close_accuracy': closePos.accuracy,
           },
           'store_name': updated.storeName,
-          'manager_name': updated.managerName,
-          'phone': updated.phone,
+          'manager_name': wasContactRefused ? '' : updated.managerName,
+          'phone': wasContactRefused ? '' : updated.phone,
+          'contact_refused': wasContactRefused ? '1' : '0',
+          if (wasContactRefused)
+            'visit_notes': capturedRefusalNotes.isNotEmpty
+                ? capturedRefusalNotes
+                : ((updated.obstaclesNotes ?? '').trim().isNotEmpty
+                    ? (updated.obstaclesNotes ?? '').trim()
+                    : (updated.closingReason ?? '').trim()),
           'openings_count': updated.openingsCount,
           'cr_number': updated.crNumber,
           'decision_maker_name': updated.decisionMakerName,
@@ -1407,20 +1955,29 @@ class StoreVisitsController extends GetxController {
               }
             }
           });
-          res = await Get.find<ApiClient>().postMultipartData(uri, fields, multipartFiles);
+          res = await Get.find<ApiClient>()
+              .postMultipartData(uri, fields, multipartFiles)
+              .timeout(const Duration(seconds: 15));
         } else {
-          res = await Get.find<ApiClient>().postData(uri, payload);
+          res = await Get.find<ApiClient>()
+              .postData(uri, payload)
+              .timeout(const Duration(seconds: 15));
         }
 
-        if (res.statusCode == 200) {
+        if (res.statusCode == 200 || res.statusCode == 201) {
           showCustomSnackBar(
             'تم توثيق وإنهاء الزيارة بنجاح ومزامنتها مع الإدارة',
             isError: false,
             showDuration: 2,
           );
+        } else if (res.statusCode == null || res.statusCode == 0 || res.statusCode == 1) {
+          // ApiClient returns statusCode 1 (no exception) when offline/connection refused;
+          // throw SocketException so R17 OfflineVisitStorageService queues the visit cleanly!
+          throw const SocketException('Network unreachable while completing visit');
         } else {
           final errorMsg = resolveVisitErrorMessage(res);
           showCustomSnackBar(errorMsg, isError: true, showDuration: 4);
+          return false;
         }
       }
     } catch (e) {
@@ -1477,9 +2034,32 @@ class StoreVisitsController extends GetxController {
       showCustomSnackBar('تم حفظ الزيارة محلياً بنجاح، وستتم مزامنتها تلقائياً فور عودة الاتصال', isError: false, showDuration: 4);
     }
 
-    // Update main shift metrics only if visit is truly completed
-    if (finalVisitStatus == StoreVisitStatus.completed && Get.isRegistered<EmployeeShiftController>()) {
-      Get.find<EmployeeShiftController>().recordVisitCompleted(isQualified);
+    // Finalize local active visit state ONLY after 200/201 server close OR offline queue succeeded
+    final index = _allVisits.indexWhere((v) => v.id == updated.id);
+    if (index != -1) {
+      _allVisits[index] = updated;
+    } else {
+      _allVisits.add(updated);
+    }
+    _visitTimer?.cancel();
+    _activeVisit = null;
+    _selectedFollowUpDate = null;
+    _selectedFollowUpTime = null;
+    resetContactRefused();
+    removeDraftById(updated.id);
+    stopDraftAutoSave();
+    await clearSavedVisitSession();
+    update();
+
+    // Update main shift metrics for both completed and documented effort (follow_up) visits
+    // and refresh real dashboard counts from server immediately (Damascus Item #5)
+    if (Get.isRegistered<EmployeeShiftController>()) {
+      final shiftCtrl = Get.find<EmployeeShiftController>();
+      if (finalVisitStatus == StoreVisitStatus.completed ||
+          finalVisitStatus == StoreVisitStatus.followUp) {
+        shiftCtrl.recordVisitCompleted(isQualified);
+      }
+      shiftCtrl.loadCurrentShift();
     }
 
     return true;
@@ -1515,6 +2095,8 @@ class StoreVisitsController extends GetxController {
             'next_follow_up_commitments': visit.nextFollowUpCommitments ?? commitmentsController.text.trim(),
             'selected_promo': visit.selectedPromo ?? '',
             'closing_reason': visit.closingReason ?? _selectedClosingReason ?? '',
+            'interviewed_person_role': _selectedInterviewedPersonRole ?? visit.interviewedPersonRole ?? '',
+            'contact_refused': _contactRefused,
             'duration_minutes': _elapsedVisitSeconds > 0 ? (_elapsedVisitSeconds / 60).ceil() : visit.durationMinutes,
             'decision_maker_phone': visit.decisionMakerPhone ?? decisionMakerPhoneController.text.trim(),
             'phone': visit.phone,

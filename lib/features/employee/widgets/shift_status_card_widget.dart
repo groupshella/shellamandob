@@ -107,8 +107,52 @@ class ShiftStatusCardWidget extends StatelessWidget {
                     ],
                   ),
 
-                  // Pill Badge (Left in RTL — hidden in active state per Figma)
-                  _buildPillBadge(status, dark),
+                  // Live Shift Counter (when active/onBreak) or Pill Badge
+                  if (isActive || isOnBreak)
+                    GetBuilder<EmployeeShiftController>(
+                      id: EmployeeShiftController.timerClockUpdateId,
+                      builder: (timerCtrl) {
+                        final counterColor = isOnBreak
+                            ? const Color(0xFFD97706)
+                            : (dark ? const Color(0xFF81C784) : _primaryGreen);
+                        final counterBg = isOnBreak
+                            ? (dark ? const Color(0xFF3B280E) : const Color(0xFFFEF3C7))
+                            : (dark ? const Color(0xFF163E20) : const Color(0xFFE8F5E9));
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: counterBg,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isOnBreak ? Icons.pause_circle_outline_rounded : Icons.timer_outlined,
+                                size: 15,
+                                color: counterColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  timerCtrl.shiftModel.liveShiftCounter,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: counterColor,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    _buildPillBadge(status, dark),
                 ],
               ),
               const SizedBox(height: 14),

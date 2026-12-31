@@ -23,6 +23,10 @@ class NotificationTypeIcon {
     bool has(List<String> keys) =>
         keys.any((k) => type.contains(k) || text.contains(k));
 
+    // Marketer payout / withdrawal status notifications
+    if (type == 'marketer_payout' || type.startsWith('marketer_payout_')) {
+      return const NotificationTypeIcon(Icons.account_balance_outlined, _green);
+    }
     // Loyalty points / congratulations → coin.
     if (has(['loyalty', 'point', 'تهنئة', 'نقاط', 'ولاء'])) {
       return const NotificationTypeIcon(Icons.monetization_on_outlined, _amber);

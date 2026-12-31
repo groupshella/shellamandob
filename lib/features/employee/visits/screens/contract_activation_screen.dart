@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
@@ -374,6 +373,39 @@ class _ContractActivationScreenState extends State<ContractActivationScreen> {
                           ),
                         ],
                       ),
+                      if (!activation.windowStarted) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF163E20) : const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 15,
+                                color: isDark ? const Color(0xFF81C784) : const Color(0xFF247832),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  activation.timerStatusText.isNotEmpty
+                                      ? activation.timerStatusText
+                                      : 'activation_window_starts_on_launch'.tr,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B5E20),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 2),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -800,13 +832,25 @@ class _ContractActivationScreenState extends State<ContractActivationScreen> {
                 await Clipboard.setData(ClipboardData(text: shareMsg));
                 showCustomSnackBar('store_link_copied_success'.tr, isError: false);
 
-                // 2. Try launching share or whatsapp if supported
+                // 2. Open direct WhatsApp chat with merchant's phone (Damascus Item #1: NEVER wa.me/?text= without phone)
                 try {
-                  final waUri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(shareMsg)}');
-                  if (await canLaunchUrl(waUri)) {
-                    await launchUrl(waUri, mode: LaunchMode.externalApplication);
-                  } else {
-                    await Share.share(shareMsg, subject: widget.storeName);
+                  final ownerContact = controller.storeContacts.firstWhereOrNull(
+                    (c) => c.phone.trim().isNotEmpty,
+                  );
+                  final rawPhone = ownerContact?.phone ?? '';
+                  var clean = rawPhone.replaceAll(RegExp(r'\D'), '');
+                  if (clean.startsWith('05')) {
+                    clean = '966${clean.substring(1)}';
+                  } else if (clean.startsWith('5') && clean.length == 9) {
+                    clean = '966$clean';
+                  }
+                  if (clean.isNotEmpty) {
+                    final waUri = Uri.parse(
+                      'https://wa.me/$clean?text=${Uri.encodeComponent(shareMsg)}',
+                    );
+                    if (await canLaunchUrl(waUri)) {
+                      await launchUrl(waUri, mode: LaunchMode.externalApplication);
+                    }
                   }
                 } catch (_) {}
               },

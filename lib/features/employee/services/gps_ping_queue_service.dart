@@ -75,26 +75,43 @@ class GpsPingQueueService {
     return true;
   }
 
+  static bool _isFlushing = false;
+
   /// Flushes queued pings chronologically using the supplied sender callback.
   /// Stops on first failure to preserve chronological ordering and retry later.
-  Future<int> flush(Future<bool> Function(Map<String, dynamic> ping) sendFn) async {
-    final queue = getPendingPings();
-    if (queue.isEmpty) return 0;
+  /// Optional [maxPerBatch] caps how many pings are drained in a single tick
+  /// so slow connections are never flooded by hundreds of queued requests at once.
+  Future<int> flush(
+    Future<bool> Function(Map<String, dynamic> ping) sendFn, {
+    int? maxPerBatch,
+  }) async {
+    if (_isFlushing) return 0;
+    _isFlushing = true;
+    try {
+      final queue = getPendingPings();
+      if (queue.isEmpty) return 0;
 
-    int sentCount = 0;
-    while (queue.isNotEmpty) {
-      final next = queue.first;
-      final ok = await sendFn(next);
-      if (!ok) break;
-      queue.removeAt(0);
-      sentCount++;
-    }
+      int sentCount = 0;
+      while (queue.isNotEmpty) {
+        if (maxPerBatch != null && sentCount >= maxPerBatch) {
+          break;
+        }
+        final next = queue.first;
+        final ok = await sendFn(next);
+        if (!ok) break;
+        queue.removeAt(0);
+        sentCount++;
+      }
 
-    await _prefs.setString(_queueKey, jsonEncode(queue));
-    if (sentCount > 0) {
-      await _prefs.setString(_lastSuccessKey, DateTime.now().toUtc().toIso8601String());
+      await _prefs.setString(_queueKey, jsonEncode(queue));
+      if (sentCount > 0) {
+        await _prefs.setString(
+            _lastSuccessKey, DateTime.now().toUtc().toIso8601String());
+      }
+      return sentCount;
+    } finally {
+      _isFlushing = false;
     }
-    return sentCount;
   }
 
   Future<void> clear() async {

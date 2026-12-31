@@ -263,7 +263,34 @@ class _StoreOwnerPitchScreenState extends State<StoreOwnerPitchScreen> {
 
                       const SizedBox(height: 10),
 
-                      // 3. Big Hero Number Row (60px Black + vertical divider + description)
+                      // 3. Big Hero Number Row (or Empty State per Ali 10324:33062 #9)
+                      if (heroCount == 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.qr_code_2_rounded, color: Colors.white, size: 28),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'owner_pitch_empty_customers'.tr,
+                                  style: const TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [

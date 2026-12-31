@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/store_visits_controller.dart';
 import '../models/store_contact_model.dart';
 import '../models/store_visit_model.dart';
+import '../../controllers/employee_shift_controller.dart';
 import '../../network/controllers/my_network_controller.dart';
 
 class StoreContactsSectionWidget extends StatelessWidget {
@@ -31,14 +32,36 @@ class StoreContactsSectionWidget extends StatelessWidget {
     }
   }
 
-  Future<void> _openWhatsApp(String phone) async {
+  Future<void> _openWhatsApp(String phone, {String? contactName}) async {
     var clean = phone.replaceAll(RegExp(r'\D'), '');
     if (clean.startsWith('05')) {
       clean = '966${clean.substring(1)}';
-    } else if (clean.startsWith('5')) {
+    } else if (clean.startsWith('5') && clean.length == 9) {
       clean = '966$clean';
     }
-    final Uri url = Uri.parse('https://wa.me/$clean');
+    if (clean.isEmpty) return;
+
+    // Item #10: Always use specialist's Arabic name in WhatsApp invitations
+    String specialistName = '';
+    if (Get.isRegistered<EmployeeShiftController>()) {
+      specialistName =
+          Get.find<EmployeeShiftController>().shiftModel.employeeName.trim();
+    }
+    if (specialistName.isEmpty) {
+      specialistName = 'specialist_default_name'.tr;
+    }
+
+    final greetingName = (contactName ?? '').trim();
+    final msg = 'whatsapp_contact_invite_msg'.trParams({
+      'contact': greetingName.isNotEmpty ? greetingName : visit.storeName,
+      'specialist': specialistName,
+      'store': visit.storeName,
+    });
+
+    // Item #1: Open WhatsApp chat directly to the contact's phone with pre-filled text
+    final Uri url = Uri.parse(
+      'https://wa.me/$clean?text=${Uri.encodeComponent(msg)}',
+    );
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
     }
@@ -96,6 +119,10 @@ class StoreContactsSectionWidget extends StatelessWidget {
         return Icons.point_of_sale_outlined;
       case 'worker':
         return Icons.badge_outlined;
+      case 'marketer':
+        return Icons.campaign_outlined;
+      case 'driver':
+        return Icons.delivery_dining_outlined;
       default:
         return Icons.person_outline;
     }
@@ -198,7 +225,7 @@ class StoreContactsSectionWidget extends StatelessWidget {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        _openWhatsApp(contact.phone);
+                        _openWhatsApp(contact.phone, contactName: contact.name);
                       },
                       icon: const Icon(Icons.chat_bubble_outline, size: 18, color: Colors.white),
                       label: Text(
@@ -313,6 +340,8 @@ class StoreContactsSectionWidget extends StatelessWidget {
       {'key': 'manager', 'label': 'role_branch_manager'.tr},
       {'key': 'cashier', 'label': 'role_cashier'.tr},
       {'key': 'worker', 'label': 'role_worker'.tr},
+      {'key': 'marketer', 'label': 'role_marketer'.tr},
+      {'key': 'driver', 'label': 'role_driver'.tr},
     ];
 
     // Languages with vector code badges (G03: Tagalog replaced with Hindi)
@@ -338,20 +367,26 @@ class StoreContactsSectionWidget extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        final maxSheetHeight = MediaQuery.of(ctx).size.height * 0.88;
         return StatefulBuilder(
           builder: (context, setStateModal) {
             return Padding(
               padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 16,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom,
               ),
-              child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxSheetHeight),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                     // Sheet Handle
                     Center(
                       child: Container(
@@ -647,54 +682,65 @@ class StoreContactsSectionWidget extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 22),
-
-                    // 6. زر حفظ جهة الاتصال
-                    SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: () async {
-                          final name = nameController.text.trim();
-                          final phone = phoneController.text.trim();
-                          if (name.isEmpty || phone.isEmpty) {
-                            Get.snackbar('warning'.tr, 'please_fill_contact_name_phone'.tr,
-                                backgroundColor: const Color(0xFFF59E0B), colorText: Colors.white);
-                            return;
-                          }
-                          Navigator.pop(ctx);
-                          final sId = visit.storeId ?? int.tryParse(visit.id) ?? 0;
-                          final vId = int.tryParse(visit.id);
-                          await controller.addStoreContact(
-                            storeId: sId,
-                            marketerVisitId: vId,
-                            name: name,
-                            role: selectedRole,
-                            phone: phone,
-                            preferredLanguage: selectedLang,
-                            whatsappConsent: consent,
-                            notes: notesController.text.trim(),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primaryGreen,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        child: Text(
-                          'save_store_contact_btn'.tr,
-                          style: const TextStyle(
-                            fontFamily: 'Tajawal',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
-            );
+            ),
+            // Sticky Save Contact button pinned above keyboard (Damascus Item #8)
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border(
+                  top: BorderSide(color: borderColor, width: 0.8),
+                ),
+              ),
+              child: SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    final name = nameController.text.trim();
+                    final phone = phoneController.text.trim();
+                    if (name.isEmpty || phone.isEmpty) {
+                      Get.snackbar('warning'.tr, 'please_fill_contact_name_phone'.tr,
+                          backgroundColor: const Color(0xFFF59E0B), colorText: Colors.white);
+                      return;
+                    }
+                    Navigator.pop(ctx);
+                    final sId = visit.storeId ?? int.tryParse(visit.id) ?? 0;
+                    final vId = int.tryParse(visit.id);
+                    await controller.addStoreContact(
+                      storeId: sId,
+                      marketerVisitId: vId,
+                      name: name,
+                      role: selectedRole,
+                      phone: phone,
+                      preferredLanguage: selectedLang,
+                      whatsappConsent: consent,
+                      notes: notesController.text.trim(),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryGreen,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 0,
+                  ),
+                  child: Text(
+                    'save_store_contact_btn'.tr,
+                    style: const TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
           },
         );
       },

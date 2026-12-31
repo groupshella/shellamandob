@@ -20,6 +20,30 @@ class NotificationController extends GetxController implements GetxService {
 
   // Task 1: Reactive unread notification signal
   final RxBool hasUnread = false.obs;
+  final RxInt unreadCount = 0.obs;
+
+  int _computeUnreadCount(List<NotificationModel> list) {
+    final int seenCount = getSeenNotificationCount() ?? 0;
+    final int baseUnread = (list.length - seenCount).clamp(0, list.length);
+    if (baseUnread == 0) return 0;
+    final seenIds = getSeenNotificationIdList() ?? const <int>[];
+    int count = 0;
+    for (int i = 0; i < baseUnread; i++) {
+      final id = list[i].id;
+      if (id == null || !seenIds.contains(id)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  void _syncUnreadState() {
+    final list = _notificationList ?? const <NotificationModel>[];
+    final count = _computeUnreadCount(list);
+    unreadCount.value = count;
+    hasUnread.value = count > 0;
+    _hasNotification = count > 0;
+  }
 
   Future<int> getNotificationList(bool reload) async {
     if (_notificationList == null || reload) {
@@ -44,24 +68,16 @@ class NotificationController extends GetxController implements GetxService {
           final Iterable<NotificationModel> iterable =
               _notificationList!.reversed;
           _notificationList = iterable.toList();
-          _hasNotification =
-              _notificationList!.length != getSeenNotificationCount();
-
-          // Badge = there are notifications the user hasn't opened the page for
-          // yet (count exceeds the last-seen count). Opening the notifications
-          // page saves seenCount = length, which clears the badge.
-          final int seenCount = getSeenNotificationCount() ?? 0;
-          final bool hasUnreadNotifications =
-              _notificationList!.length > seenCount;
-          hasUnread.value = hasUnreadNotifications;
+          _syncUnreadState();
           if (kDebugMode) {
             appLogger.debug(
-                '[NotificationController] hasUnread=$hasUnreadNotifications count=${_notificationList!.length} seen=$seenCount');
+                '[NotificationController] hasUnread=${hasUnread.value} unreadCount=${unreadCount.value} count=${_notificationList!.length} seen=${getSeenNotificationCount() ?? 0}');
           }
         } else {
           _notificationList = <NotificationModel>[];
           _hasNotification = false;
           hasUnread.value = false;
+          unreadCount.value = 0;
           if (kDebugMode) {
             appLogger.warning(
                 '[NotificationController] notificationList is null, using empty list');
@@ -72,6 +88,7 @@ class NotificationController extends GetxController implements GetxService {
         _notificationList = <NotificationModel>[];
         _hasNotification = false;
         hasUnread.value = false;
+        unreadCount.value = 0;
         if (kDebugMode) {
           appLogger.error(
               '[NotificationController] getNotificationList failed: $e', e);
@@ -86,6 +103,7 @@ class NotificationController extends GetxController implements GetxService {
 
   void saveSeenNotificationCount(int count) {
     notificationServiceInterface.saveSeenNotificationCount(count);
+    _syncUnreadState();
   }
 
   int? getSeenNotificationCount() {
@@ -94,6 +112,8 @@ class NotificationController extends GetxController implements GetxService {
 
   void clearNotification() {
     _notificationList = null;
+    unreadCount.value = 0;
+    hasUnread.value = false;
   }
 
   List<int>? getSeenNotificationIdList() {
@@ -103,9 +123,19 @@ class NotificationController extends GetxController implements GetxService {
   void addSeenNotificationId(int id) {
     final List<int> idList = [];
     idList.addAll(notificationServiceInterface.getNotificationIdList());
-    idList.add(id);
-    notificationServiceInterface.addSeenNotificationIdList(idList);
+    if (!idList.contains(id)) {
+      idList.add(id);
+      notificationServiceInterface.addSeenNotificationIdList(idList);
+    }
+    _syncUnreadState();
     update();
+  }
+
+  void markNotificationAsRead(NotificationModel model) {
+    final id = model.id;
+    if (id != null) {
+      addSeenNotificationId(id);
+    }
   }
 
   void saveLatestNotificationForPopup(NotificationModel notification) {

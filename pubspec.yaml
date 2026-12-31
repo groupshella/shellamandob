@@ -27,6 +27,7 @@ dependencies:
   carousel_slider: ^5.0.0
   shimmer_animation: ^2.2.1
   image_picker: ^1.1.2
+  camera: ^0.11.0+2
   url_launcher: ^6.3.0
   webview_flutter: ^4.10.0
   flutter_cache_manager: ^3.3.1
