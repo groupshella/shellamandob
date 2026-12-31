@@ -52,11 +52,15 @@ class MonthlyEarningsController extends GetxController implements GetxService {
   List<dynamic> _withdrawalsHistory = [];
   List<dynamic> get withdrawalsHistory => _withdrawalsHistory;
 
+  List<dynamic> _monthlySettlements = [];
+  List<dynamic> get monthlySettlements => _monthlySettlements;
+
   @override
   void onInit() {
     super.onInit();
     fetchMonthlyEarnings(_selectedMonth);
     fetchWithdrawalInfo();
+    fetchMonthlySettlements();
   }
 
   void changeMonth(String month) {
@@ -180,9 +184,23 @@ class MonthlyEarningsController extends GetxController implements GetxService {
     }
   }
 
+  /// GET /api/v1/customer/marketer/settlements (Phase 04I)
+  Future<void> fetchMonthlySettlements() async {
+    try {
+      final response = await apiClient.getData('/api/v1/customer/marketer/settlements');
+      if (response.statusCode == 200 && response.body != null && response.body['data'] is List) {
+        _monthlySettlements = List<dynamic>.from(response.body['data']);
+        update();
+      }
+    } catch (e) {
+      debugPrint('Error fetching monthly settlements: $e');
+    }
+  }
+
   Future<void> refreshCurrentMonth() async {
     await fetchMonthlyEarnings(_selectedMonth);
     await fetchWithdrawalInfo();
+    await fetchMonthlySettlements();
   }
 }
 

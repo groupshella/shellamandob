@@ -43,14 +43,21 @@ class Data {
   /// deep-linking the tap straight to that order's details.
   int? orderId;
 
-  Data({this.title, this.description, this.imageFullUrl, this.type, this.orderId});
+  /// Marketer withdrawal request ID (from `withdraw_request_id` or `reference_id`).
+  int? withdrawRequestId;
+
+  Data({this.title, this.description, this.imageFullUrl, this.type, this.orderId, this.withdrawRequestId});
 
   Data.fromJson(Map<String, dynamic> json) {
     title = json['title']?.toString();
-    description = json['description'].toString();
+    description = json['description']?.toString() ?? '';
     imageFullUrl = json['image_full_url']?.toString();
     type = json['type']?.toString();
     orderId = int.tryParse('${json['order_id'] ?? ''}');
+    withdrawRequestId = int.tryParse('${json['withdraw_request_id'] ?? ''}');
+    if (withdrawRequestId == null && (type ?? '').toLowerCase().startsWith('marketer_payout')) {
+      withdrawRequestId = int.tryParse('${json['reference_id'] ?? ''}');
+    }
   }
 
   Map<String, dynamic> toJson() {
@@ -60,6 +67,7 @@ class Data {
     data['image_full_url'] = imageFullUrl;
     data['type'] = type;
     data['order_id'] = orderId;
+    data['withdraw_request_id'] = withdrawRequestId;
     return data;
   }
 }

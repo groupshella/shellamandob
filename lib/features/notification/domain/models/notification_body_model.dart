@@ -19,6 +19,8 @@ enum NotificationType{
   loyalty_point,
   trip,
   coupon,
+  // ignore: constant_identifier_names
+  marketer_payout,
 }
 
 class NotificationBodyModel {
@@ -33,6 +35,7 @@ class NotificationBodyModel {
   String? image;
   String? name;
   String? receiverType;
+  int? withdrawRequestId;
 
 
   NotificationBodyModel({
@@ -47,6 +50,7 @@ class NotificationBodyModel {
     this.image,
     this.name,
     this.receiverType,
+    this.withdrawRequestId,
   });
 
   NotificationBodyModel.fromJson(Map<String, dynamic> json) {
@@ -61,6 +65,7 @@ class NotificationBodyModel {
     image = json['image']?.toString();
     name = json['name']?.toString();
     receiverType = json['receiver_type']?.toString();
+    withdrawRequestId = json.parseInt('withdraw_request_id');
   }
 
   Map<String, dynamic> toJson() {
@@ -76,6 +81,7 @@ class NotificationBodyModel {
     data['image'] = image;
     data['name'] = name;
     data['receiver_type'] = receiverType;
+    data['withdraw_request_id'] = withdrawRequestId;
     return data;
   }
 
@@ -94,6 +100,7 @@ class NotificationBodyModel {
       NotificationType.loyalty_point.toString(): NotificationType.loyalty_point,
       NotificationType.trip.toString(): NotificationType.trip,
       NotificationType.coupon.toString(): NotificationType.coupon,
+      NotificationType.marketer_payout.toString(): NotificationType.marketer_payout,
     };
 
     return enumMap[enumString] ?? NotificationType.general;

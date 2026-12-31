@@ -79,6 +79,36 @@ class _NotificationScreenState extends State<NotificationScreen> {
         // First load → shimmer.
         if (list == null) return const _NotificationShimmer();
 
+        // Error state with retry.
+        if (c.hasError && list.isEmpty) {
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(height: context.height * 0.2),
+                Icon(Icons.error_outline, size: 56, color: Theme.of(context).disabledColor),
+                const SizedBox(height: Dimensions.paddingSizeDefault),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    'load_failed_retry'.tr,
+                    textAlign: TextAlign.center,
+                    style: robotoMedium.copyWith(fontSize: Dimensions.fontSizeDefault),
+                  ),
+                ),
+                const SizedBox(height: Dimensions.paddingSizeDefault),
+                Center(
+                  child: TextButton(
+                    onPressed: _refresh,
+                    child: Text('retry'.tr),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
         // Empty state — the bell illustration + friendly copy.
         if (list.isEmpty) {
           return RefreshIndicator(
@@ -109,9 +139,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
           );
         }
 
-        // Unread = the newest (length - seenCount) items.
+        // Unread = newest (length - seenCount) items minus individually opened IDs.
         final int seen = c.getSeenNotificationCount() ?? 0;
         final int unread = (list.length - seen).clamp(0, list.length);
+        final seenIds = c.getSeenNotificationIdList() ?? const <int>[];
         final groups = _groupByDate(list);
 
         return RefreshIndicator(
@@ -128,11 +159,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   _GroupHeader(title: group.label),
                   ...group.items.map((entry) {
                     final int globalIndex = list.indexOf(entry);
+                    final bool isIndividuallyRead = entry.id != null && seenIds.contains(entry.id!);
                     return _NotificationItem(
                       model: entry,
-                      isUnread: globalIndex < unread,
+                      isUnread: globalIndex < unread && !isIndividuallyRead,
                       onTap: () {
-                        _markAllRead(c);
+                        c.markNotificationAsRead(entry);
                         NotificationNavigationHelper.open(entry);
                       },
                     );
@@ -215,7 +247,6 @@ class _GroupHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Dimensions.paddingSizeDefault,
           Dimensions.paddingSizeDefault, Dimensions.paddingSizeDefault, 6),
       child: Text(title,
-          textAlign: TextAlign.right,
           style: robotoMedium.copyWith(
               color: Theme.of(context).disabledColor,
               fontSize: Dimensions.fontSizeSmall)),
@@ -251,7 +282,6 @@ class _NotificationItem extends StatelessWidget {
             vertical: Dimensions.paddingSizeSmall),
         // RTL row: dot + time on the left, text in the middle, icon on the right.
         child: Row(
-          textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
@@ -269,13 +299,11 @@ class _NotificationItem extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      textAlign: TextAlign.right,
                       style: robotoBold.copyWith(
                           fontSize: Dimensions.fontSizeDefault)),
                   if (desc.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(desc,
-                        textAlign: TextAlign.right,
                         style: robotoRegular.copyWith(
                             fontSize: Dimensions.fontSizeSmall,
                             color: Theme.of(context).disabledColor)),

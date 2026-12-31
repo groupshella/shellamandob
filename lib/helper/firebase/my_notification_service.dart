@@ -2,15 +2,18 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
+import 'package:sixam_mart/features/auth/controllers/auth_controller.dart';
 import 'package:sixam_mart/features/notification/domain/models/notification_model.dart';
 import 'package:sixam_mart/features/notification/domain/models/notification_body_model.dart';
 import 'package:sixam_mart/features/notification/controllers/notification_controller.dart';
+import 'package:sixam_mart/features/notification/helpers/notification_navigation_helper.dart';
 import 'package:sixam_mart/helper/notification_helper.dart';
 import 'package:sixam_mart/helper/route_helper.dart';
 import 'package:sixam_mart/util/app_constants.dart';
@@ -30,7 +33,12 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     debugPrint("📱 Body: ${message.notification?.body ?? message.data['body']}");
   }
 
-  if (message.notification != null) {
+  // Android FCM SDK automatically displays messages that carry a `notification`
+  // block in background/terminated states on channel `6ammart`. Only show a
+  // local notification here for data-only messages to prevent duplicate banners.
+  if (message.notification == null &&
+      ((message.data['title']?.toString().trim().isNotEmpty ?? false) ||
+          (message.data['body']?.toString().trim().isNotEmpty ?? false))) {
     await NotificationService.showNotification(message);
   }
 }
@@ -109,15 +117,24 @@ class NotificationService {
         // Request notification permissions for Android 13+
         await androidPlugin.requestNotificationsPermission();
 
-        // Create notification channel with MAX IMPORTANCE (for heads-up banners)
+        // Create notification channels with MAX IMPORTANCE (for heads-up banners).
+        // Register backend FCM channel '6ammart' alongside legacy 'AzizBaffoun'.
         const AndroidNotificationChannel channel = AndroidNotificationChannel(
           'AzizBaffoun', // Must match AndroidManifest
           'AzizBaffoun',
           description: 'Notifications for new orders and messages',
           importance: Importance.max, // Critical for heads-up notifications
         );
+        const AndroidNotificationChannel backendChannel = AndroidNotificationChannel(
+          '6ammart',
+          'Shella Notifications',
+          description: 'Notifications for payouts, orders and account updates',
+          importance: Importance.max,
+          playSound: true,
+        );
 
         await androidPlugin.createNotificationChannel(channel);
+        await androidPlugin.createNotificationChannel(backendChannel);
         debugPrint('✅ Notification channel created: AzizBaffoun');
       }
     }
@@ -196,8 +213,10 @@ class NotificationService {
         BackendMessageTranslator.extractPlaceholdersFromData(message.data);
 
     // Translate title and body with placeholder replacement
-    final String? titleRaw = message.notification?.title;
-    final String? bodyRaw = message.notification?.body;
+    final String? titleRaw =
+        message.notification?.title ?? message.data['title']?.toString();
+    final String? bodyRaw =
+        message.notification?.body ?? message.data['body']?.toString();
 
     final String? title = titleRaw != null
         ? BackendMessageTranslator.translate(titleRaw,
@@ -210,10 +229,13 @@ class NotificationService {
 
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-      'AzizBaffoun', // Must match AndroidManifest channel ID
-      'AzizBaffoun', // Must match AndroidManifest channel name
+      '6ammart', // Aligned with AndroidManifest & backend FCM channel_id
+      'Shella Notifications',
+      icon: 'notification_icon',
+      color: Color(0xFF30913F),
       importance: Importance.max,
       priority: Priority.max,
+      playSound: true,
       visibility: NotificationVisibility.public,
     );
 
@@ -228,12 +250,17 @@ class NotificationService {
       iOS: iosDetails,
     );
 
+    final int notificationId =
+        message.messageId?.hashCode ??
+        message.data['withdraw_request_id']?.hashCode ??
+        DateTime.now().millisecondsSinceEpoch.remainder(100000);
+
     await flutterLocalNotificationsPlugin.show(
-      0,
+      notificationId,
       title,
       body,
       platformDetails,
-      // JSON (not toString) so the tap handler can decode `type`/`order_id`.
+      // JSON (not toString) so the tap handler can decode `type`/`order_id`/`withdraw_request_id`.
       payload: jsonEncode(message.data),
     );
 
@@ -289,6 +316,11 @@ class NotificationService {
         SecureLog.logRedactedToken(
             'fcm device token=${SecureLog.maskToken(token)}');
       }
+      if (token != null && token.isNotEmpty) {
+        if (Get.isRegistered<AuthController>() && Get.find<AuthController>().isLoggedIn()) {
+          await Get.find<AuthController>().updateToken();
+        }
+      }
     } catch (e) {
       // SERVICE_NOT_AVAILABLE شائع عند ضعف الشبكة أو غياب Google Play Services.
       // لا نوقف التدفّق — سيُجلب الـ token لاحقاً عبر onTokenRefresh.
@@ -328,15 +360,45 @@ class NotificationService {
     return false;
   }
 
+  static String? _lastNavSignature;
+  static DateTime? _lastNavAt;
+
   static void _navigateFromData(Map<String, dynamic> data) {
     if (data.isEmpty) return;
     // Incoming voice call takes over routing when present.
     if (_openIncomingCallIfNeeded(data)) return;
+
+    final String rawType = (data['type'] ?? '').toString().toLowerCase();
+    final String withdrawId = (data['withdraw_request_id'] ?? data['reference_id'] ?? '').toString();
+    final String sig = '$rawType|$withdrawId|${data['order_id'] ?? ''}';
+    final DateTime now = DateTime.now();
+    if (_lastNavSignature == sig &&
+        _lastNavAt != null &&
+        now.difference(_lastNavAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastNavSignature = sig;
+    _lastNavAt = now;
+
     try {
       final NotificationBodyModel body =
           NotificationHelper.convertNotification(Map<String, dynamic>.from(data));
       final int? orderId = int.tryParse(data['order_id']?.toString() ?? '');
       switch (body.notificationType) {
+        case NotificationType.marketer_payout:
+          // Reuse the single source of truth NotificationNavigationHelper.
+          NotificationNavigationHelper.open(
+            NotificationModel(
+              data: Data(
+                type: rawType.isNotEmpty ? rawType : 'marketer_payout',
+                title: data['title']?.toString(),
+                description: (data['body'] ?? data['description'])?.toString(),
+                withdrawRequestId: body.withdrawRequestId ??
+                    int.tryParse(withdrawId),
+              ),
+            ),
+          );
+          break;
         case NotificationType.order:
         case NotificationType.trip:
           if (orderId != null) {

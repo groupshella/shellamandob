@@ -500,6 +500,13 @@ class AuthRepository implements AuthRepositoryInterface {
         FirebaseMessaging.instance.subscribeToTopic('zone_${zoneId}_customer');
       }
     }
+    // Never send '@' on transient getToken() failures; only explicit disable passes notificationDeviceToken: '@'.
+    if (notificationDeviceToken.isEmpty && (deviceToken == null || deviceToken.isEmpty || deviceToken == '@')) {
+      if (kDebugMode) {
+        debugPrint('⚠️ AuthRepository: Skipping cm-firebase-token update — no valid FCM token available (preserving existing server token).');
+      }
+      return Response(statusCode: 200, body: {'message': 'skipped_no_token'});
+    }
     final Map<String, dynamic> requestBody = {
       '_method': 'put',
       'cm_firebase_token': notificationDeviceToken.isNotEmpty
@@ -552,12 +559,12 @@ class AuthRepository implements AuthRepositoryInterface {
 
   @override
   Future<String?> saveDeviceToken() async {
-    String? deviceToken = '@';
+    String? deviceToken;
     if (!GetPlatform.isWeb) {
       try {
         deviceToken = await FirebaseMessaging.instance.getToken();
       } catch (e) {
-        // 🔧 FIX: Better error handling for Firebase token
+        // Never fall back to '@' — preserve existing valid server token on transient errors.
         if (kDebugMode) {
           final errorString = e.toString();
           if (errorString.contains('TOKEN_NOT_FOUND') ||
@@ -575,11 +582,10 @@ class AuthRepository implements AuthRepositoryInterface {
             debugPrint('❌ AuthRepository: Firebase token loading error: $e');
           }
         }
-        // Return default token to prevent null errors
-        deviceToken = '@';
+        deviceToken = null;
       }
     }
-    if (deviceToken != '@') {
+    if (deviceToken != null && deviceToken.isNotEmpty && deviceToken != '@') {
       if (kDebugMode) {
         debugPrint(
           '✅ AuthRepository: Device Token loaded: ${SecureLog.maskToken(deviceToken)}',

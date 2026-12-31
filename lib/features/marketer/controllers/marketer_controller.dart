@@ -24,6 +24,15 @@ class MarketerController extends GetxController implements GetxService {
   bool _isSubmitting = false;
   bool get isSubmitting => _isSubmitting;
 
+  bool _isLoadingWithdrawals = false;
+  bool get isLoadingWithdrawals => _isLoadingWithdrawals;
+
+  bool _withdrawalsError = false;
+  bool get withdrawalsError => _withdrawalsError;
+
+  List<Map<String, dynamic>> _withdrawals = [];
+  List<Map<String, dynamic>> get withdrawals => _withdrawals;
+
   Map<String, dynamic>? _data;
   Map<String, dynamic>? get data => _data;
 
@@ -64,6 +73,9 @@ class MarketerController extends GetxController implements GetxService {
   void reset() {
     _stopPendingPolling();
     _data = null;
+    _withdrawals = [];
+    _withdrawalsError = false;
+    _isLoadingWithdrawals = false;
     _isLoading = false;
     _isSubmitting = false;
     try {
@@ -307,17 +319,36 @@ class MarketerController extends GetxController implements GetxService {
 
   /// Fetch real withdrawal settings, saved bank info, and withdrawal history
   Future<Map<String, dynamic>?> loadWithdrawals() async {
+    _isLoadingWithdrawals = true;
+    _withdrawalsError = false;
+    update();
     try {
       final response = await apiClient.getData(
         AppConstants.marketerWithdrawalsUri,
         handleError: false,
       );
       if (response.statusCode == 200 && response.body is Map && response.body['data'] is Map) {
-        return Map<String, dynamic>.from(response.body['data'] as Map);
+        final data = Map<String, dynamic>.from(response.body['data'] as Map);
+        final rawList = data['withdrawals'];
+        if (rawList is List) {
+          _withdrawals = rawList
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        } else {
+          _withdrawals = [];
+        }
+        _isLoadingWithdrawals = false;
+        update();
+        return data;
       }
+      _withdrawalsError = true;
     } catch (e) {
+      _withdrawalsError = true;
       debugPrint('❌ [MarketerController] loadWithdrawals error: $e');
     }
+    _isLoadingWithdrawals = false;
+    update();
     return null;
   }
 

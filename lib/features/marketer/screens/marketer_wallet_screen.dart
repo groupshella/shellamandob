@@ -7,13 +7,22 @@ import 'package:sixam_mart/core/widgets/skeleton_loading_widgets.dart';
 import 'package:sixam_mart/features/language/controllers/language_controller.dart';
 import 'package:sixam_mart/features/marketer/controllers/marketer_controller.dart';
 import 'package:sixam_mart/features/marketer/screens/marketer_commissions_screen.dart';
+import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_bank_transfer_sheet.dart';
 import 'package:sixam_mart/features/marketer/widgets/marketer_pending_balance_sheet.dart';
+import 'package:sixam_mart/features/marketer/widgets/marketer_withdrawal_details_sheet.dart';
 import 'package:sixam_mart/features/marketer/widgets/sar_currency_widget.dart';
 
 class MarketerWalletScreen extends StatefulWidget {
   final bool isRoot;
-  const MarketerWalletScreen({super.key, this.isRoot = false});
+  final bool openWithdrawalsOnLoad;
+  final int? initialWithdrawRequestId;
+  const MarketerWalletScreen({
+    super.key,
+    this.isRoot = false,
+    this.openWithdrawalsOnLoad = false,
+    this.initialWithdrawRequestId,
+  });
 
   @override
   State<MarketerWalletScreen> createState() => _MarketerWalletScreenState();
@@ -22,6 +31,39 @@ class MarketerWalletScreen extends StatefulWidget {
 class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
   static const Color _primaryGreen = Color(0xFF30913F);
   static const Color _darkText = Color(0xFF111B18);
+  bool _handledWithdrawDeepLink = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final args = Get.arguments;
+    final bool shouldOpenWithdrawals = widget.openWithdrawalsOnLoad ||
+        (args is Map && args['open_withdrawals'] == true);
+    int? targetWithdrawId = widget.initialWithdrawRequestId;
+    if (targetWithdrawId == null && args is Map) {
+      final rawId = args['withdraw_request_id'];
+      targetWithdrawId = rawId is int ? rawId : int.tryParse('${rawId ?? ''}');
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !Get.isRegistered<MarketerController>()) return;
+      final ctrl = Get.find<MarketerController>();
+      await ctrl.loadWithdrawals();
+      if (!mounted || !shouldOpenWithdrawals || _handledWithdrawDeepLink) return;
+      _handledWithdrawDeepLink = true;
+
+      if (targetWithdrawId != null && targetWithdrawId > 0) {
+        final match = ctrl.withdrawals.firstWhereOrNull(
+          (item) => int.tryParse('${item['id'] ?? ''}') == targetWithdrawId,
+        );
+        if (match != null) {
+          MarketerWithdrawalDetailsSheet.show(context, match);
+        } else {
+          showCustomSnackBar('withdrawal_not_found'.tr, isError: true);
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +109,12 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
 
                     return RefreshIndicator(
                       color: _primaryGreen,
-                      onRefresh: c.loadDashboard,
+                      onRefresh: () async {
+                        await Future.wait([
+                          c.loadDashboard(),
+                          c.loadWithdrawals(),
+                        ]);
+                      },
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -257,6 +304,10 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 16),
+
+                            // 4. Withdrawal History Card (real data, opens details sheet)
+                            _buildWithdrawalHistoryCard(context, c, isDark),
                             SizedBox(height: widget.isRoot ? 104 : 24),
                           ],
                         ),
@@ -468,7 +519,9 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
                         const SizedBox(height: 2),
                         Text(
                           c.pendingBalance > 0
-                              ? '${'remaining_days'.tr} ${c.pendingDays} ${'days'.tr}'
+                              ? (c.pendingDays > 0
+                                  ? '${'remaining_days'.tr} ${c.pendingDays} ${'days'.tr}'
+                                  : 'under_review'.tr)
                               : 'no_pending_balance'.tr,
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -792,6 +845,226 @@ class _MarketerWalletScreenState extends State<MarketerWalletScreen> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWithdrawalHistoryCard(
+    BuildContext context,
+    MarketerController c,
+    bool isDark,
+  ) {
+    final items = c.withdrawals;
+
+    return Container(
+      key: const Key('marketer_withdrawal_history_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1C2028) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6),
+        ),
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0A000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'withdrawal_history_title'.tr,
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : _darkText,
+                ),
+              ),
+              if (c.isLoadingWithdrawals)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _primaryGreen,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (c.withdrawalsError && items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Column(
+                children: [
+                  Text(
+                    'load_failed_retry'.tr,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: c.loadWithdrawals,
+                    child: Text('retry'.tr),
+                  ),
+                ],
+              ),
+            )
+          else if (!c.isLoadingWithdrawals && items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Column(
+                children: [
+                  Icon(
+                    IconlyLight.wallet,
+                    size: 40,
+                    color: isDark ? const Color(0xFF4B5563) : const Color(0xFFD1D5DB),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'no_withdrawals_yet'.tr,
+                    style: TextStyle(
+                      fontFamily: 'Tajawal',
+                      fontSize: 13,
+                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => Divider(
+                height: 16,
+                color: isDark ? const Color(0xFF2C3240) : const Color(0xFFF3F4F6),
+              ),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final id = item['id']?.toString() ?? '-';
+                final status = (item['status'] ?? item['request_status'] ?? '').toString();
+                final statusLabel = MarketerWithdrawalDetailsSheet.resolveStatusLabel(item);
+                final badgeColor = MarketerWithdrawalDetailsSheet.statusColor(status);
+                final amount = double.tryParse('${item['amount'] ?? 0}') ?? 0.0;
+                final bankName = (item['bank_name'] ?? '').toString().trim();
+                final maskedIban = MarketerWithdrawalDetailsSheet.maskIban(item['iban']?.toString());
+                final rawDate = (item['requested_at'] ?? item['created_at'] ?? '').toString();
+                final datePart = rawDate.contains('T')
+                    ? rawDate.split('T').first
+                    : (rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate);
+
+                return InkWell(
+                  key: Key('withdrawal_item_$id'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => MarketerWithdrawalDetailsSheet.show(context, item),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            IconlyLight.wallet,
+                            size: 20,
+                            color: badgeColor,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '#$id${bankName.isNotEmpty ? ' • $bankName' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : _darkText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$maskedIban${datePart.isNotEmpty ? ' • $datePart' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Tajawal',
+                                  fontSize: 11,
+                                  color: Color(0xFF9CA3AF),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  statusLabel,
+                                  style: TextStyle(
+                                    fontFamily: 'Tajawal',
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: badgeColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2),
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : _darkText,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            SarCurrencyWidget(
+                              size: 12,
+                              color: isDark ? Colors.white : _darkText,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

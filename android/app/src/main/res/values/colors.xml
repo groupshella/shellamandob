@@ -2,4 +2,5 @@
 
 <resources>
     <color name="background_color">#121418</color>
+    <color name="shella_notification_accent">#30913F</color>
 </resources>

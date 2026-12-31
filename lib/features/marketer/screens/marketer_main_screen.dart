@@ -13,7 +13,14 @@ import 'package:sixam_mart/features/marketer/screens/marketer_wallet_screen.dart
 /// الرئيسية | شبكتي | المحفظة | حسابي
 class MarketerMainScreen extends StatefulWidget {
   final int initialIndex;
-  const MarketerMainScreen({super.key, this.initialIndex = 0});
+  final bool openWithdrawalsOnLoad;
+  final int? initialWithdrawRequestId;
+  const MarketerMainScreen({
+    super.key,
+    this.initialIndex = 0,
+    this.openWithdrawalsOnLoad = false,
+    this.initialWithdrawRequestId,
+  });
 
   @override
   State<MarketerMainScreen> createState() => _MarketerMainScreenState();
@@ -83,11 +90,15 @@ class _MarketerMainScreenState extends State<MarketerMainScreen> {
             backgroundColor: isDark ? const Color(0xFF121418) : Colors.white,
             body: IndexedStack(
               index: _currentIndex,
-              children: const [
-                MarketerDashboardScreen(isRoot: true),
-                FreelanceNetworkScreen(isRoot: true),
-                MarketerWalletScreen(isRoot: true),
-                MarketerProfileScreen(isRoot: true),
+              children: [
+                const MarketerDashboardScreen(isRoot: true),
+                const FreelanceNetworkScreen(isRoot: true),
+                MarketerWalletScreen(
+                  isRoot: true,
+                  openWithdrawalsOnLoad: widget.openWithdrawalsOnLoad,
+                  initialWithdrawRequestId: widget.initialWithdrawRequestId,
+                ),
+                const MarketerProfileScreen(isRoot: true),
               ],
             ),
             bottomNavigationBar: EmployeeBottomNavBar(
